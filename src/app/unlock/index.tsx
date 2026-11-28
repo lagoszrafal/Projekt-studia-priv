@@ -6,6 +6,7 @@ import { BrandMark, Card, Screen, SecureInput, VaultlyButton } from '@/component
 import { useTheme } from '@/theme/theme';
 import { createAuthService, createBiometricVaultService, createVaultService, databaseCipherService, vaultSession } from '@/services/container';
 import { LegacyDatabaseUnsupportedError } from '@/database/DatabaseCipherService';
+import { SQLiteUserSettingsRepository } from '@/database/repositories/SQLiteUserSettingsRepository';
 import { useAuthStore } from '@/store/authStore';
 import { useVaultStore } from '@/store/vaultStore';
 
@@ -24,11 +25,18 @@ export default function UnlockScreen() {
 
   useEffect(() => {
     let active = true;
-    createBiometricVaultService().isEnabled()
-      .then((enabled) => { if (active) setBiometricsEnabled(enabled); })
+    const biometricService = createBiometricVaultService();
+    const userSettings = new SQLiteUserSettingsRepository(db);
+    Promise.all([userSettings.getBiometricsEnabled(), biometricService.isEnabled()])
+      .then(async ([savedPreference, operationallyEnabled]) => {
+        const enabled = savedPreference ?? operationallyEnabled;
+        if (savedPreference === null) await userSettings.setBiometricsEnabled(enabled);
+        if (!enabled && operationallyEnabled) await biometricService.disable();
+        if (active) setBiometricsEnabled(enabled && operationallyEnabled);
+      })
       .catch(() => { if (active) setBiometricsEnabled(false); });
     return () => { active = false; };
-  }, []);
+  }, [db]);
 
   const finishUnlock = () => {
     markUnlocked();

@@ -1,11 +1,12 @@
 import { File } from 'expo-file-system';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Card, Screen, SecureInput, VaultlyButton } from '@/components/ui';
+import { SQLiteUserSettingsRepository } from '@/database/repositories/SQLiteUserSettingsRepository';
 import { useTheme } from '@/theme/theme';
-import { createAuthService } from '@/services/container';
+import { createAuthService, createBiometricVaultService } from '@/services/container';
 import { importDatabaseCopy } from '@/services/DatabaseImportService';
 import { useAuthStore } from '@/store/authStore';
 
@@ -41,9 +42,39 @@ export default function ImportBackupScreen() {
     setError(null);
     try {
       await importDatabaseCopy(backupUri, password, createAuthService(db));
+      const userSettings = new SQLiteUserSettingsRepository(db);
+      const biometricVault = createBiometricVaultService();
+      const useBiometrics = await userSettings.getBiometricsEnabled();
+      let biometricRestoreError: string | null = null;
+      try {
+        if (useBiometrics) {
+          await biometricVault.enable();
+        } else {
+          await biometricVault.disable();
+        }
+      } catch (reason) {
+        biometricRestoreError = reason instanceof Error ? reason.message : 'Wystąpił nieznany błąd.';
+        if (useBiometrics) {
+          try {
+            await userSettings.setBiometricsEnabled(false);
+          } catch (saveError) {
+            biometricRestoreError += ` Nie udało się zaktualizować ustawienia w bazie: ${
+              saveError instanceof Error ? saveError.message : 'nieznany błąd.'
+            }`;
+          }
+        }
+      }
       setPassword('');
       unlock();
-      router.replace('/(tabs)/vault');
+      if (biometricRestoreError) {
+        Alert.alert(
+          'Sejf przywrócono bez biometrii',
+          `Nie udało się przywrócić ustawienia biometrii: ${biometricRestoreError}`,
+          [{ text: 'OK', onPress: () => router.replace('/(tabs)/vault') }],
+        );
+      } else {
+        router.replace('/(tabs)/vault');
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Nie udało się przywrócić kopii.');
       setPassword('');

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Vaultly",
     "slug": "inz",
-    "version": "0.9.0",
+    "version": "0.9.1",
     "platforms": ["android", "ios"],
     "orientation": "portrait",
     "scheme": "vaultly",
@@ -41,6 +41,7 @@
           "faceIDPermission": "Pozwól Vaultly użyć Face ID do odblokowania sejfu."
         }
       ],
+      "./plugins/with-screen-security",
       [
         "expo-sqlite",
         {

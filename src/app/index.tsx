@@ -3,7 +3,6 @@ import { useEffect } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useAuthStore } from '@/store/authStore';
 import { createAuthService, databaseCipherService } from '@/services/container';
-import { ScreenSecurityService } from '@/security/ScreenSecurityService';
 
 export default function Index() {
   const db = useSQLiteContext();
@@ -11,7 +10,6 @@ export default function Index() {
   const initialized = useAuthStore((state) => state.initialized);
   const initialize = useAuthStore((state) => state.initialize);
   const fail = useAuthStore((state) => state.fail);
-  ScreenSecurityService(true);
   useEffect(() => {
     if (initialized) return;
     async function initializeVault() {

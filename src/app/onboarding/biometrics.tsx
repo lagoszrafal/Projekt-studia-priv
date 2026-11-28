@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { Text, View } from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
 import { Card, Screen, VaultlyButton } from '@/components/ui';
+import { SQLiteUserSettingsRepository } from '@/database/repositories/SQLiteUserSettingsRepository';
 import { useTheme } from '@/theme/theme';
 import { createBiometricVaultService } from '@/services/container';
 
 export default function BiometricsScreen() {
+  const db = useSQLiteContext();
   const { colors, spacing, typography } = useTheme();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -13,11 +16,19 @@ export default function BiometricsScreen() {
   const enableBiometrics = async () => {
     setLoading(true);
     setError(null);
+    const biometricService = createBiometricVaultService();
+    const userSettings = new SQLiteUserSettingsRepository(db);
     try {
-      await createBiometricVaultService().enable();
+      await biometricService.enable();
+      try {
+        await userSettings.setBiometricsEnabled(true);
+      } catch (reason) {
+        await biometricService.disable();
+        throw reason;
+      }
       router.replace('/onboarding/complete');
-    } catch {
-      setError('Biometria jest niedostępna lub została anulowana.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Biometria jest niedostępna lub została anulowana.');
     } finally {
       setLoading(false);
     }

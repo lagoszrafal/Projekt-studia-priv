@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { Card, Screen, VaultlyButton } from '@/components/ui';
+import { SQLiteUserSettingsRepository } from '@/database/repositories/SQLiteUserSettingsRepository';
 import { createAppDataResetService, createBiometricVaultService, databaseCipherService, vaultSession } from '@/services/container';
 import { exportDatabaseCopy } from '@/services/DatabaseExportService';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -71,38 +72,56 @@ export default function SettingsScreen() {
   useEffect(() => {
     let active = true;
     const biometricService = createBiometricVaultService();
+    const userSettings = new SQLiteUserSettingsRepository(db);
     Promise.all([
+      userSettings.getBiometricsEnabled(),
       biometricService.isEnabled(),
       biometricService.isAvailable(),
     ])
-      .then(([enabled, available]) => {
+      .then(async ([savedPreference, operationallyEnabled, available]) => {
+        let enabled = savedPreference ?? operationallyEnabled;
+        if (savedPreference === null) await userSettings.setBiometricsEnabled(enabled);
+        if (enabled && !operationallyEnabled) {
+          enabled = false;
+          await userSettings.setBiometricsEnabled(false);
+        }
         if (!active) return;
         setBiometricsEnabled(enabled);
         setBiometricsAvailable(available);
+        if (!enabled && operationallyEnabled) await biometricService.disable();
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!active) return;
-        setBiometricsEnabled(false);
-        setBiometricsAvailable(false);
+        Alert.alert(
+          'Nie udało się odczytać ustawień biometrii',
+          error instanceof Error ? error.message : 'Wystąpił nieznany błąd.',
+        );
       })
       .finally(() => {
         if (active) setBiometricsLoading(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [db]);
 
   const setBiometricsEnabledPreference = async (enabled: boolean) => {
     if (biometricsLoading || biometricsEnabled === enabled) return;
     setBiometricsLoading(true);
     const biometricService = createBiometricVaultService();
+    const userSettings = new SQLiteUserSettingsRepository(db);
     try {
       if (enabled) {
         await biometricService.enable();
-        setBiometricsEnabled(true);
+        try {
+          await userSettings.setBiometricsEnabled(true);
+        } catch (error) {
+          await biometricService.disable();
+          throw error;
+        }
       } else {
         await biometricService.disable();
-        setBiometricsEnabled(false);
+        await userSettings.setBiometricsEnabled(false);
       }
+      setBiometricsEnabled(enabled);
     } catch (error) {
       Alert.alert(
         enabled ? 'Nie można włączyć biometrii' : 'Nie można wyłączyć biometrii',
