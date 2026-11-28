@@ -15,9 +15,9 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
   const row = await db.getFirstAsync<{ version: number }>('SELECT MAX(version) AS version FROM schema_migrations');
   const current = row?.version ?? 0;
   for (const migration of migrations.filter(({ version }) => version > current)) {
-    await db.withExclusiveTransactionAsync(async (transaction) => {
-      await migration.up(transaction);
-      await transaction.runAsync('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', migration.version, Date.now());
+    await db.withTransactionAsync(async () => {
+      await migration.up(db);
+      await db.runAsync('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', migration.version, Date.now());
     });
   }
   if (current > CURRENT_SCHEMA_VERSION) throw new Error('Wersja bazy jest nowsza niż obsługiwana przez aplikację.');

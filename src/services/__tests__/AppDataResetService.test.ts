@@ -28,13 +28,10 @@ describe('AppDataResetService', () => {
 
   it('blokuje sesję, czyści dane, weryfikuje zapis na dysk i rotuje klucz bazy', async () => {
     const calls: string[] = [];
-    const transaction = {
-      execAsync: jest.fn(async (sql: string) => { calls.push(sql); }),
-    };
     const db = {
       execAsync: jest.fn(async (sql: string) => { calls.push(sql); }),
       getFirstAsync: jest.fn(async () => ({ busy: 0 })),
-      withExclusiveTransactionAsync: jest.fn(async (operation: (value: typeof transaction) => Promise<void>) => operation(transaction)),
+      withTransactionAsync: jest.fn(async (operation: () => Promise<void>) => operation()),
     } as unknown as SQLiteDatabase;
     const biometricVault = { disable: jest.fn(async () => undefined) };
     const session = { lock: jest.fn() };
@@ -79,7 +76,7 @@ describe('AppDataResetService', () => {
   it('nie kasuje bazy, jeżeli nie uda się usunąć klucza biometrycznego', async () => {
     const db = {
       execAsync: jest.fn(),
-      withExclusiveTransactionAsync: jest.fn(),
+      withTransactionAsync: jest.fn(),
     } as unknown as SQLiteDatabase;
     const biometricVault = { disable: jest.fn(async () => { throw new Error('secure storage failure'); }) };
     const session = { lock: jest.fn() };
@@ -94,17 +91,16 @@ describe('AppDataResetService', () => {
 
     expect(session.lock).toHaveBeenCalledTimes(1);
     expect(clipboard.clear).not.toHaveBeenCalled();
-    expect(db.withExclusiveTransactionAsync).not.toHaveBeenCalled();
+    expect(db.withTransactionAsync).not.toHaveBeenCalled();
   });
 
   it('does not report success or finalize key rotation when secure cleanup fails', async () => {
-    const transaction = { execAsync: jest.fn(async () => undefined) };
     const db = {
       execAsync: jest.fn(async (sql: string) => {
         if (sql === 'VACUUM;') throw new Error('vacuum failure');
       }),
       getFirstAsync: jest.fn(async () => ({ busy: 0 })),
-      withExclusiveTransactionAsync: jest.fn(async (operation: (value: typeof transaction) => Promise<void>) => operation(transaction)),
+      withTransactionAsync: jest.fn(async (operation: () => Promise<void>) => operation()),
     } as unknown as SQLiteDatabase;
     const databaseCipher = {
       beginResetKeyRotation: jest.fn(async () => undefined),

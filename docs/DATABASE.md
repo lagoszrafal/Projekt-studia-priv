@@ -1,6 +1,6 @@
 # Baza danych
 
-Vaultly używa `expo-sqlite`. Przy otwarciu włącza WAL i klucze obce, a następnie stosuje jawne migracje w transakcji. Wersje zapisuje tabela `schema_migrations`.
+Vaultly używa `expo-sqlite`. Przy otwarciu włącza WAL i klucze obce, a następnie stosuje jawne migracje w transakcji. Migracje działają na tym samym połączeniu, na którym ustawiono klucz SQLCipher; transakcja wyłączna Expo otwiera osobne połączenie, które wymagałoby niezależnego ustawienia klucza. Wersje zapisuje tabela `schema_migrations`.
 
 Pierwsza migracja tworzy `vault_metadata`, `vault_entries`, `categories` i `settings`. Druga dodaje osobny tag uwierzytelniający opakowanego Vault Key. Poufne pola wpisu nie mają osobnych kolumn tekstowych: rekord zawiera `encrypted_payload`, nonce, opcjonalny tag uwierzytelniający i wersję kryptografii. `deleted_at` oraz `sync_version` przygotowują model pod przyszłą synchronizację.
 

@@ -32,8 +32,8 @@ export class AppDataResetService {
       const kdf: KdfMetadata = { ...DEFAULT_KDF_PARAMETERS, salt: bytesToHex(saltBytes) };
       await this.databaseCipher.beginResetKeyRotation(this.db, key, kdf);
       await this.db.execAsync('PRAGMA secure_delete = ON;');
-      await this.db.withExclusiveTransactionAsync(async (transaction) => {
-        await transaction.execAsync(`
+      await this.db.withTransactionAsync(async () => {
+        await this.db.execAsync(`
           DELETE FROM vault_entries;
           DELETE FROM categories;
           DELETE FROM settings;
