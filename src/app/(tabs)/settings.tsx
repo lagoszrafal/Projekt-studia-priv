@@ -117,7 +117,10 @@ export default function SettingsScreen() {
     } catch {
       clearSensitiveState();
       lock();
-      Alert.alert('Nie udało się usunąć danych', 'Dla bezpieczeństwa sejf został zablokowany. Spróbuj ponownie po zalogowaniu.');
+      Alert.alert(
+        'Nie udało się dokończyć resetu',
+        'Sejf został zablokowany; dane mogły zostać częściowo usunięte. Uruchom ponownie aplikację, aby odzyskać stan, a jeśli reset nie został dokończony, spróbuj ponownie.',
+      );
       router.replace('/unlock');
     } finally {
       setResetting(false);
@@ -127,7 +130,7 @@ export default function SettingsScreen() {
   const confirmApplicationReset = () => {
     Alert.alert(
       'Usunąć wszystkie dane?',
-      'Ta operacja bezpowrotnie usunie sejf, zapisane poświadczenia, ustawienia i dostęp biometryczny. Aplikację będzie trzeba skonfigurować od początku.',
+      'Ta operacja bezpowrotnie usunie lokalny sejf, zapisane poświadczenia, ustawienia, dostęp biometryczny i tymczasowe kopie. Pliki kopii zapisane poza aplikacją nie zostaną usunięte. Aplikację będzie trzeba skonfigurować od początku.',
       [
         { text: 'Anuluj', style: 'cancel' },
         { text: 'Usuń wszystko', style: 'destructive', onPress: resetApplication },

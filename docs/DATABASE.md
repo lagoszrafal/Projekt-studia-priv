@@ -12,4 +12,10 @@ Opcja **Ustawienia → Kopia zapasowa** tworzy plik `.vaultly` i udostępnia go 
 
 Podczas pierwszej konfiguracji można wybrać **Przywróć kopię zapasową**, wskazać plik `.vaultly` i podać hasło główne. Aplikacja weryfikuje kopię i hasło przed zapisaniem jej do lokalnej bazy. Import jest dostępny wyłącznie, gdy lokalny sejf nie istnieje. Starsze pliki `.db` nie zawierają parametrów KDF i nie są przenośne; należy utworzyć nową kopię `.vaultly`.
 
-Przy pierwszym odblokowaniu po aktualizacji istniejąca baza SQLite jest szyfrowana w miejscu po uprzednim zweryfikowaniu hasła głównego.
+Starsza, niezaszyfrowana baza SQLite nie jest automatycznie konwertowana. Próba odblokowania jej zostanie zablokowana z komunikatem, a plik pozostanie niezmieniony. `PRAGMA rekey` nie służy do szyfrowania zwykłej bazy SQLite; bezpieczna migracja wymagałaby utworzenia i zweryfikowania nowego pliku SQLCipher przed przełączeniem aplikacji.
+
+## Reset danych
+
+Opcja **Ustawienia → Usuń dane aplikacji** usuwa wpisy sejfu, kategorie, ustawienia i metadane sejfu, wyłącza biometrię, czyści schowek i tymczasowe pliki kopii w cache oraz resetuje ustawienia aplikacji. Po usunięciu danych aplikacja wykonuje checkpoint WAL i `VACUUM`, a następnie zmienia klucz SQLCipher, unieważniając poprzedni klucz. Tabela `schema_migrations` jest zachowywana, ponieważ opisuje strukturę bazy, a nie dane użytkownika. SecureStore przechowuje wyłącznie nowy losowy klucz potrzebny do ponownego otwarcia pustej, zaszyfrowanej bazy. Kopie zapisane poza aplikacją nie są usuwane.
+
+Jeśli checkpoint, `VACUUM` albo rotacja klucza zawiedzie, reset zgłasza błąd zamiast raportować sukces. Oczekująca rotacja jest odtwarzana podczas następnej inicjalizacji bazy.

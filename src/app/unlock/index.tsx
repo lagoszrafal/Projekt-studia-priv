@@ -4,7 +4,8 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Text, View } from 'react-native';
 import { BrandMark, Card, Screen, SecureInput, VaultlyButton } from '@/components/ui';
 import { useTheme } from '@/theme/theme';
-import { createAuthService, createBiometricVaultService, createVaultService, vaultSession } from '@/services/container';
+import { createAuthService, createBiometricVaultService, createVaultService, databaseCipherService, vaultSession } from '@/services/container';
+import { LegacyDatabaseUnsupportedError } from '@/database/DatabaseCipherService';
 import { useAuthStore } from '@/store/authStore';
 import { useVaultStore } from '@/store/vaultStore';
 
@@ -54,9 +55,11 @@ export default function UnlockScreen() {
     try {
       await createAuthService(db).unlock(password);
       await loadVaultAndFinish();
-    } catch {
+    } catch (error) {
       vaultSession.lock();
-      unlockFailed('Nie udało się odblokować sejfu. Sprawdź hasło i spróbuj ponownie.');
+      unlockFailed(error instanceof LegacyDatabaseUnsupportedError
+        ? error.message
+        : 'Nie udało się odblokować sejfu. Sprawdź hasło i spróbuj ponownie.');
     } finally {
       setPassword('');
     }
@@ -67,6 +70,7 @@ export default function UnlockScreen() {
     clearSensitiveState();
     beginUnlock();
     try {
+      databaseCipherService.assertSupportedDatabase(db);
       const unlocked = await createBiometricVaultService().unlock();
       if (!unlocked) {
         setBiometricsEnabled(false);
@@ -74,9 +78,11 @@ export default function UnlockScreen() {
         return;
       }
       await loadVaultAndFinish();
-    } catch {
+    } catch (error) {
       vaultSession.lock();
-      unlockFailed('Nie udało się potwierdzić tożsamości. Użyj hasła głównego.');
+      unlockFailed(error instanceof LegacyDatabaseUnsupportedError
+        ? error.message
+        : 'Nie udało się potwierdzić tożsamości. Użyj hasła głównego.');
     }
   };
   return <Screen contentStyle={{ justifyContent: 'center', gap: spacing.xl }}>

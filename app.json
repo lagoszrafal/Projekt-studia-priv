@@ -2,7 +2,8 @@
   "expo": {
     "name": "Vaultly",
     "slug": "inz",
-    "version": "0.6.0",
+    "version": "0.7.0",
+    "platforms": ["android", "ios"],
     "orientation": "portrait",
     "scheme": "vaultly",
     "icon": "./assets/vaultly-icon.png",

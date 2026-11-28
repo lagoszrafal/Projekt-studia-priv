@@ -22,6 +22,7 @@ export class AuthService {
   ) {}
 
   hasVault(): Promise<boolean> {
+    if (this.databaseCipher.isUnsupportedDatabase(this.db)) return Promise.resolve(true);
     if (this.databaseCipher.isFreshDatabase(this.db)) return Promise.resolve(false);
     return this.metadataRepository.exists();
   }
@@ -56,6 +57,7 @@ export class AuthService {
   async unlock(masterPassword: string): Promise<void> {
     // An unlock attempt must never reuse key material left by an older session.
     this.session.lock();
+    this.databaseCipher.assertSupportedDatabase(this.db);
     const metadata = await this.metadataRepository.get();
     if (!metadata) throw new VaultCorruptedError();
 
@@ -70,9 +72,6 @@ export class AuthService {
       }
 
       try {
-        if (!this.databaseCipher.isKeyed(this.db)) {
-          await this.databaseCipher.encryptLegacyDatabase(this.db, kek, metadata.kdf);
-        }
         this.session.open({ bytes: vaultKeyBytes });
       } catch (error) {
         this.crypto.destroyKey({ bytes: vaultKeyBytes });

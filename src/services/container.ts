@@ -52,5 +52,7 @@ export function createAppDataResetService(db: SQLiteDatabase): AppDataResetServi
     createBiometricVaultService(),
     vaultSession,
     new ExpoClipboardService(),
+    secureRandom,
+    databaseCipherService,
   );
 }
