@@ -6,14 +6,12 @@ import type { SecureRandom } from '@/crypto/Random';
 import { DEFAULT_KDF_PARAMETERS, type KdfMetadata, type SecretKey } from '@/crypto/types';
 import type { DatabaseCipherService } from '@/database/DatabaseCipherService';
 import { bytesToHex } from '@/utils/hex';
-import type { ClipboardService } from './ClipboardService';
 
 export class AppDataResetService {
   constructor(
     private readonly db: SQLiteDatabase,
     private readonly biometricVault: Pick<BiometricVaultService, 'disable'>,
     private readonly session: Pick<VaultSession, 'lock'>,
-    private readonly clipboard: Pick<ClipboardService, 'clear'>,
     private readonly random: SecureRandom,
     private readonly databaseCipher: Pick<DatabaseCipherService, 'beginResetKeyRotation' | 'completeResetKeyRotation'>,
   ) {}
@@ -21,7 +19,6 @@ export class AppDataResetService {
   async reset(): Promise<void> {
     this.session.lock();
     await this.biometricVault.disable();
-    await this.clipboard.clear();
     clearCachedVaultArtifacts();
 
     const keyBytes = this.random.bytes(32);

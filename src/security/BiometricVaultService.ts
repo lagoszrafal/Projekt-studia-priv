@@ -19,6 +19,10 @@ export class BiometricVaultService {
     return (await this.storage.get(BIOMETRIC_ENABLED_KEY)) === 'true';
   }
 
+  async isAvailable(): Promise<boolean> {
+    return this.biometrics.isAvailable();
+  }
+
   async enable(): Promise<void> {
     if (!(await this.biometrics.isAvailable())) throw new BiometricUnavailableError();
 

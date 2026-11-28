@@ -1,9 +1,9 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { Card, Screen, VaultlyButton } from '@/components/ui';
-import { createAppDataResetService, databaseCipherService, vaultSession } from '@/services/container';
+import { createAppDataResetService, createBiometricVaultService, databaseCipherService, vaultSession } from '@/services/container';
 import { exportDatabaseCopy } from '@/services/DatabaseExportService';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useAuthStore } from '@/store/authStore';
@@ -31,13 +31,14 @@ const clipboardChoices: { value: ClipboardClearSeconds; label: string }[] = [
   { value: null, label: 'Nie czyścić automatycznie' },
 ];
 
-function RadioChoice({ checked, label, onPress }: { checked: boolean; label: string; onPress: () => void }) {
+function RadioChoice({ checked, label, onPress, disabled = false }: { checked: boolean; label: string; onPress: () => void; disabled?: boolean }) {
   const { colors, spacing, typography } = useTheme();
   return <Pressable
     accessibilityRole="radio"
-    accessibilityState={{ checked }}
+    accessibilityState={{ checked, disabled }}
+    disabled={disabled}
     onPress={onPress}
-    style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 12 }}
+    style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 12, opacity: disabled ? 0.5 : 1 }}
   >
     <MaterialCommunityIcons
       name={checked ? 'radiobox-marked' : 'radiobox-blank'}
@@ -52,6 +53,9 @@ export default function SettingsScreen() {
   const db = useSQLiteContext();
   const [resetting, setResetting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [biometricsEnabled, setBiometricsEnabled] = useState(false);
+  const [biometricsAvailable, setBiometricsAvailable] = useState(false);
+  const [biometricsLoading, setBiometricsLoading] = useState(true);
   const selected = useSettingsStore((state) => state.theme);
   const setTheme = useSettingsStore((state) => state.setTheme);
   const autoLockSeconds = useSettingsStore((state) => state.autoLockSeconds);
@@ -63,6 +67,51 @@ export default function SettingsScreen() {
   const resetForOnboarding = useAuthStore((state) => state.resetForOnboarding);
   const clearSensitiveState = useVaultStore((state) => state.clearSensitiveState);
   const { colors, spacing, typography } = useTheme();
+
+  useEffect(() => {
+    let active = true;
+    const biometricService = createBiometricVaultService();
+    Promise.all([
+      biometricService.isEnabled(),
+      biometricService.isAvailable(),
+    ])
+      .then(([enabled, available]) => {
+        if (!active) return;
+        setBiometricsEnabled(enabled);
+        setBiometricsAvailable(available);
+      })
+      .catch(() => {
+        if (!active) return;
+        setBiometricsEnabled(false);
+        setBiometricsAvailable(false);
+      })
+      .finally(() => {
+        if (active) setBiometricsLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const setBiometricsEnabledPreference = async (enabled: boolean) => {
+    if (biometricsLoading || biometricsEnabled === enabled) return;
+    setBiometricsLoading(true);
+    const biometricService = createBiometricVaultService();
+    try {
+      if (enabled) {
+        await biometricService.enable();
+        setBiometricsEnabled(true);
+      } else {
+        await biometricService.disable();
+        setBiometricsEnabled(false);
+      }
+    } catch (error) {
+      Alert.alert(
+        enabled ? 'Nie można włączyć biometrii' : 'Nie można wyłączyć biometrii',
+        error instanceof Error ? error.message : 'Wystąpił nieznany błąd.',
+      );
+    } finally {
+      setBiometricsLoading(false);
+    }
+  };
 
   const exportDatabase = async () => {
     setExporting(true);
@@ -151,6 +200,31 @@ export default function SettingsScreen() {
     <View style={{ gap: spacing.sm }}>
       <Text style={[typography.label, { color: colors.textPrimary }]}>Czyszczenie schowka</Text>
       <Card>{clipboardChoices.map((choice) => <RadioChoice key={String(choice.value ?? 'never')} checked={clipboardClearSeconds === choice.value} label={choice.label} onPress={() => setClipboardClearSeconds(choice.value)} />)}</Card>
+    </View>
+    <View style={{ gap: spacing.sm }}>
+      <Text style={[typography.label, { color: colors.textPrimary }]}>Biometria</Text>
+      <Card>
+        <Text style={[typography.body, { color: colors.textSecondary, marginBottom: spacing.sm }]}>
+          Pozwala odblokować sejf odciskiem palca lub inną silną metodą biometryczną.
+        </Text>
+        <RadioChoice
+          checked={biometricsEnabled}
+          label="Używaj biometrii"
+          disabled={biometricsLoading || !biometricsAvailable}
+          onPress={() => { void setBiometricsEnabledPreference(true); }}
+        />
+        <RadioChoice
+          checked={!biometricsEnabled}
+          label="Nie używaj biometrii"
+          disabled={biometricsLoading}
+          onPress={() => { void setBiometricsEnabledPreference(false); }}
+        />
+        {!biometricsLoading && !biometricsAvailable ? (
+          <Text style={[typography.caption, { color: colors.danger, marginTop: spacing.xs }]}>
+            Na tym urządzeniu nie skonfigurowano dostępnej, silnej biometrii.
+          </Text>
+        ) : null}
+      </Card>
     </View>
     <View style={{ gap: spacing.sm }}>
       <Text style={[typography.label, { color: colors.textPrimary }]}>Kopia zapasowa</Text>

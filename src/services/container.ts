@@ -10,7 +10,6 @@ import { ExpoSecureStorageService } from '@/security/SecureStorageService';
 import { DatabaseCipherService } from '@/database/DatabaseCipherService';
 import { AuthService } from './AuthService';
 import { AppDataResetService } from './AppDataResetService';
-import { ExpoClipboardService } from './ClipboardService';
 import { VaultService } from './VaultService';
 
 const cryptoProvider = new ExpoCryptoProvider();
@@ -51,7 +50,6 @@ export function createAppDataResetService(db: SQLiteDatabase): AppDataResetServi
     db,
     createBiometricVaultService(),
     vaultSession,
-    new ExpoClipboardService(),
     secureRandom,
     databaseCipherService,
   );

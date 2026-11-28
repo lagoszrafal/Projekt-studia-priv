@@ -35,7 +35,6 @@ describe('AppDataResetService', () => {
     } as unknown as SQLiteDatabase;
     const biometricVault = { disable: jest.fn(async () => undefined) };
     const session = { lock: jest.fn() };
-    const clipboard = { clear: jest.fn(async () => undefined) };
     const random = { bytes: jest.fn((length: number) => new Uint8Array(length).fill(7)) };
     mockCachedFiles = [
       { name: 'vaultly-staging-123.db', isFile: true },
@@ -50,11 +49,10 @@ describe('AppDataResetService', () => {
       completeResetKeyRotation: jest.fn(async () => { calls.push('complete-key-rotation'); }),
     };
 
-    await new AppDataResetService(db, biometricVault, session, clipboard, random, databaseCipher).reset();
+    await new AppDataResetService(db, biometricVault, session, random, databaseCipher).reset();
 
     expect(session.lock).toHaveBeenCalledTimes(1);
     expect(biometricVault.disable).toHaveBeenCalledTimes(1);
-    expect(clipboard.clear).toHaveBeenCalledTimes(1);
     expect(random.bytes).toHaveBeenNthCalledWith(1, 32);
     expect(random.bytes).toHaveBeenNthCalledWith(2, 16);
     expect(calls[0]).toBe('begin-key-rotation');
@@ -80,17 +78,15 @@ describe('AppDataResetService', () => {
     } as unknown as SQLiteDatabase;
     const biometricVault = { disable: jest.fn(async () => { throw new Error('secure storage failure'); }) };
     const session = { lock: jest.fn() };
-    const clipboard = { clear: jest.fn(async () => undefined) };
     const random = { bytes: jest.fn((length: number) => new Uint8Array(length).fill(7)) };
     const databaseCipher = {
       beginResetKeyRotation: jest.fn(),
       completeResetKeyRotation: jest.fn(),
     };
 
-    await expect(new AppDataResetService(db, biometricVault, session, clipboard, random, databaseCipher).reset()).rejects.toThrow('secure storage failure');
+    await expect(new AppDataResetService(db, biometricVault, session, random, databaseCipher).reset()).rejects.toThrow('secure storage failure');
 
     expect(session.lock).toHaveBeenCalledTimes(1);
-    expect(clipboard.clear).not.toHaveBeenCalled();
     expect(db.withTransactionAsync).not.toHaveBeenCalled();
   });
 
@@ -110,7 +106,6 @@ describe('AppDataResetService', () => {
       db,
       { disable: jest.fn(async () => undefined) },
       { lock: jest.fn() },
-      { clear: jest.fn(async () => undefined) },
       { bytes: (length) => new Uint8Array(length).fill(7) },
       databaseCipher,
     );

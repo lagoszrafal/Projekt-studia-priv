@@ -58,6 +58,19 @@ describe('BiometricVaultService', () => {
     await expect(service.enable()).rejects.toThrow('Uwierzytelnianie biometryczne jest niedostępne.');
   });
 
+  it('wyłącza biometrię i usuwa zapisany klucz sejfu', async () => {
+    const storage = new MemoryStorage();
+    const session = new VaultSession(crypto);
+    session.open({ bytes: new Uint8Array(32).fill(5) });
+    const service = new BiometricVaultService(biometrics(true), storage, session);
+
+    await service.enable();
+    await service.disable();
+
+    await expect(service.isEnabled()).resolves.toBe(false);
+    expect(storage.values.has('vaultly.biometric.vault-key.v1')).toBe(false);
+  });
+
   it('wyłącza biometrię, gdy chroniony klucz został unieważniony', async () => {
     const storage = new MemoryStorage();
     storage.values.set('vaultly.biometric.enabled.v1', 'true');
