@@ -2,12 +2,14 @@ import { useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 import { router } from 'expo-router';
 import { shouldAutoLock } from '@/services/AutoLockService';
-import { vaultSession } from '@/services/container';
+import { databaseCipherService, vaultSession } from '@/services/container';
+import { useSQLiteContext } from 'expo-sqlite';
 import { useAuthStore } from '@/store/authStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useVaultStore } from '@/store/vaultStore';
 
 export function AutoLockController() {
+  const db = useSQLiteContext();
   const status = useAuthStore((state) => state.status);
   const lock = useAuthStore((state) => state.lock);
   const clearSensitiveState = useVaultStore((state) => state.clearSensitiveState);
@@ -18,6 +20,7 @@ export function AutoLockController() {
   useEffect(() => {
     const lockNow = () => {
       vaultSession.lock();
+      databaseCipherService.lockDatabase(db);
       clearSensitiveState();
       lock();
       router.replace('/unlock');
@@ -36,6 +39,6 @@ export function AutoLockController() {
       }
     });
     return () => subscription.remove();
-  }, [clearSensitiveState, lock, status, timeout]);
+  }, [clearSensitiveState, db, lock, status, timeout]);
   return null;
 }

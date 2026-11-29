@@ -42,6 +42,8 @@ export function createBiometricVaultService(): BiometricVaultService {
     new ExpoBiometricsService(),
     secureStorage,
     vaultSession,
+    cryptoProvider,
+    databaseCipherService,
   );
 }
 

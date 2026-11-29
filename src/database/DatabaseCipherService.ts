@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { Platform } from 'react-native';
 import { getInfoAsync } from 'expo-file-system/legacy';
 import type { KdfMetadata, SecretKey } from '@/crypto/types';
-import { bytesToHex } from '@/utils/hex';
+import { bytesToHex, hexToBytes } from '@/utils/hex';
 import type { SecureStorageService } from '@/security/SecureStorageService';
 import { migrateDatabase } from './database';
 import { DATABASE_NAME } from './schema';
@@ -11,12 +11,13 @@ import { DATABASE_NAME } from './schema';
 const DATABASE_CIPHER_STATE_KEY = 'vaultly.database-cipher.v1';
 
 type DatabaseCipherState = {
-  version: 1;
+  version: 1 | 2;
   status: 'pending' | 'migrating' | 'ready' | 'resetting';
-  key: string;
+  key?: string;
   kdf: KdfMetadata;
   nextKey?: string;
   nextKdf?: KdfMetadata;
+  vaultExists?: boolean;
 };
 
 export class LegacyDatabaseUnsupportedError extends Error {
@@ -30,6 +31,8 @@ export class DatabaseCipherService {
   private readonly keyedDatabases = new WeakSet<SQLiteDatabase>();
   private readonly freshDatabases = new WeakSet<SQLiteDatabase>();
   private readonly unsupportedDatabases = new WeakSet<SQLiteDatabase>();
+  private readonly lockedDatabases = new WeakSet<SQLiteDatabase>();
+  private readonly activeKeys = new WeakMap<SQLiteDatabase, string>();
 
   constructor(private readonly storage: SecureStorageService) {}
 
@@ -42,10 +45,7 @@ export class DatabaseCipherService {
       return;
     }
     if (state?.status === 'ready') {
-      await this.applyKey(db, state.key);
-      await this.verifyKey(db);
-      this.keyedDatabases.add(db);
-      await migrateDatabase(db);
+      this.lockedDatabases.add(db);
       return;
     }
 
@@ -56,11 +56,7 @@ export class DatabaseCipherService {
           this.freshDatabases.add(db);
           return;
         }
-        await this.applyKey(db, state.key);
-        await this.verifyKey(db);
-        this.keyedDatabases.add(db);
-        await migrateDatabase(db);
-        await this.storeState({ ...state, status: 'ready' });
+        this.freshDatabases.add(db);
       } else {
         this.freshDatabases.add(db);
       }
@@ -103,8 +99,8 @@ export class DatabaseCipherService {
     try {
       const state = JSON.parse(value) as DatabaseCipherState;
       if (
-        state.version !== 1 ||
-        !/^[0-9a-f]{64}$/i.test(state.key) ||
+        (state.version !== 1 && state.version !== 2) ||
+        (state.version === 1 && !/^[0-9a-f]{64}$/i.test(state.key ?? '')) ||
         !isKdfMetadata(state.kdf) ||
         !['pending', 'migrating', 'ready', 'resetting'].includes(state.status) ||
         (state.status === 'resetting' &&
@@ -124,25 +120,27 @@ export class DatabaseCipherService {
     return this.keyedDatabases.has(db);
   }
 
-  async activateStoredKey(db: SQLiteDatabase): Promise<void> {
-    const state = await this.getState();
-    if (!state) throw new Error('Brak klucza do zaszyfrowanej bazy.');
+  lockDatabase(db: SQLiteDatabase): void {
+    this.activeKeys.delete(db);
+    this.keyedDatabases.delete(db);
+    this.lockedDatabases.add(db);
+  }
 
-    await this.applyKey(db, state.key);
-    await this.verifyKey(db);
-    this.keyedDatabases.add(db);
-    await migrateDatabase(db);
-    if (state.status !== 'ready') {
-      await this.storeState({ ...state, status: 'ready' });
-    }
+  async hasStoredVaultState(): Promise<boolean> {
+    const state = await this.getState();
+    if (!state) return false;
+    return state.vaultExists ?? true;
+  }
+
+  async activateStoredKey(db: SQLiteDatabase): Promise<void> {
+    throw new Error('Klucz SQLCipher można aktywować tylko po pomyślnym odblokowaniu sejfu.');
   }
 
   async encryptNewDatabase(db: SQLiteDatabase, key: SecretKey, kdf: KdfMetadata): Promise<void> {
     this.assertSupportedPlatform();
     const nextState: DatabaseCipherState = {
-      version: 1,
+      version: 2,
       status: 'pending',
-      key: bytesToHex(key.bytes),
       kdf,
     };
     const canRekey = this.keyedDatabases.has(db);
@@ -155,21 +153,34 @@ export class DatabaseCipherService {
     }
     await this.storeState(nextState);
     if (canRekey) {
-      await this.rekey(db, nextState.key);
+      await this.rekey(db, bytesToHex(key.bytes));
     } else {
-      await this.applyKey(db, nextState.key);
+      await this.applyKey(db, bytesToHex(key.bytes));
       this.freshDatabases.delete(db);
     }
     await this.verifyKey(db);
     this.keyedDatabases.add(db);
+    this.activeKeys.set(db, bytesToHex(key.bytes));
     await migrateDatabase(db);
+    await this.storeState({ ...nextState, status: 'ready' });
   }
 
   async openWithKey(db: SQLiteDatabase, key: SecretKey): Promise<void> {
     this.assertSupportedPlatform();
-    await this.applyKey(db, bytesToHex(key.bytes));
+    const keyHex = bytesToHex(key.bytes);
+    await this.applyKey(db, keyHex);
     await this.verifyKey(db);
     this.keyedDatabases.add(db);
+    this.activeKeys.set(db, keyHex);
+    this.lockedDatabases.delete(db);
+    await migrateDatabase(db);
+  }
+
+  async openWithKeyHex(db: SQLiteDatabase, keyHex: string): Promise<void> {
+    if (!/^[0-9a-f]{64}$/i.test(keyHex)) {
+      throw new Error('Nieprawidłowy klucz SQLCipher.');
+    }
+    await this.openWithKey(db, { bytes: hexToBytes(keyHex) });
   }
 
   async restoreDatabase(
@@ -180,9 +191,8 @@ export class DatabaseCipherService {
   ): Promise<void> {
     this.assertSupportedPlatform();
     const state: DatabaseCipherState = {
-      version: 1,
+      version: 2,
       status: 'pending',
-      key: bytesToHex(key.bytes),
       kdf,
     };
     const canRekey = this.keyedDatabases.has(db);
@@ -195,18 +205,19 @@ export class DatabaseCipherService {
     }
     await this.storeState(state);
     if (canRekey) {
-      await this.rekey(db, state.key);
+      await this.rekey(db, bytesToHex(key.bytes));
     } else {
-      await this.applyKey(db, state.key);
+      await this.applyKey(db, bytesToHex(key.bytes));
       this.freshDatabases.delete(db);
     }
     await this.verifyKey(db);
     this.keyedDatabases.add(db);
+    this.activeKeys.set(db, bytesToHex(key.bytes));
     await db.execAsync('PRAGMA journal_mode = DELETE;');
     await SQLite.backupDatabaseAsync({ sourceDatabase: backup, destDatabase: db });
     await this.verifyKey(db);
     await migrateDatabase(db);
-    await this.storeState({ ...state, status: 'ready' });
+    await this.storeState({ ...state, status: 'ready', vaultExists: true });
   }
 
   async beginResetKeyRotation(db: SQLiteDatabase, key: SecretKey, kdf: KdfMetadata): Promise<void> {
@@ -218,12 +229,13 @@ export class DatabaseCipherService {
       throw new Error('Nie można zresetować bazy, która nie jest gotowa.');
     }
     await this.storeState({
-      version: 1,
+      version: 2,
       status: 'resetting',
-      key: state.key,
       kdf: state.kdf,
       nextKey: bytesToHex(key.bytes),
       nextKdf: kdf,
+      key: this.activeKeys.get(db),
+      vaultExists: state.vaultExists ?? true,
     });
   }
 
@@ -235,29 +247,36 @@ export class DatabaseCipherService {
     await this.rekey(db, state.nextKey);
     await this.verifyKey(db);
     this.keyedDatabases.add(db);
+    this.activeKeys.set(db, state.nextKey);
     await this.storeState({
-      version: 1,
+      version: 2,
       status: 'ready',
-      key: state.nextKey,
       kdf: state.nextKdf,
+      vaultExists: false,
     });
   }
 
   async markReady(key: SecretKey, kdf: KdfMetadata): Promise<void> {
     await this.storeState({
-      version: 1,
+      version: 2,
       status: 'ready',
-      key: bytesToHex(key.bytes),
       kdf,
+      vaultExists: true,
     });
+    // The key remains in memory only for the active database connection.
   }
 
-  async getKeyHex(): Promise<string> {
-    const state = await this.getState();
-    if (!state || state.status !== 'ready') {
+  getActiveKeyHex(db: SQLiteDatabase): string | null {
+    if (!this.keyedDatabases.has(db)) return null;
+    return this.activeKeys.get(db) ?? null;
+  }
+
+  async getKeyHex(db: SQLiteDatabase): Promise<string> {
+    const key = this.activeKeys.get(db);
+    if (!key) {
       throw new Error('Baza danych nie jest gotowa do eksportu.');
     }
-    return state.key;
+    return key;
   }
 
   async getKdfMetadata(): Promise<KdfMetadata> {
@@ -291,6 +310,17 @@ export class DatabaseCipherService {
     await db.getFirstAsync('SELECT COUNT(*) AS count FROM sqlite_master');
   }
 
+  private async databaseHasVaultMetadata(db: SQLiteDatabase): Promise<boolean> {
+    const table = await db.getFirstAsync<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'vault_metadata'",
+    );
+    if (!table) return false;
+    const row = await db.getFirstAsync<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM vault_metadata WHERE id = 1',
+    );
+    return row?.count === 1;
+  }
+
   private async hasSQLCipher(): Promise<boolean> {
     const probe = await SQLite.openDatabaseAsync(':memory:');
     try {
@@ -307,24 +337,30 @@ export class DatabaseCipherService {
     }
 
     const nextKeyWorks = await this.canOpenWithKey(state.nextKey);
-    const oldKeyWorks = nextKeyWorks ? false : await this.canOpenWithKey(state.key);
+    const oldKeyWorks = !nextKeyWorks && state.key
+      ? await this.canOpenWithKey(state.key)
+      : false;
     if (!nextKeyWorks && !oldKeyWorks) {
-      throw new Error('Nie można odzyskać bazy po przerwanym resecie. Klucze pozostawiono w SecureStore.');
+      throw new Error('Nie można odzyskać bazy po przerwanym resecie.');
     }
 
     const activeKey = nextKeyWorks ? state.nextKey : state.key;
+    if (!activeKey) throw new Error('Nie można odzyskać klucza po przerwanym resecie.');
     await this.applyKey(db, activeKey);
     await this.verifyKey(db);
     this.keyedDatabases.add(db);
+    this.activeKeys.set(db, activeKey);
     if (oldKeyWorks) {
       await this.rekey(db, state.nextKey);
       await this.verifyKey(db);
+      this.activeKeys.set(db, state.nextKey);
     }
+    const vaultExists = await this.databaseHasVaultMetadata(db);
     await this.storeState({
-      version: 1,
+      version: 2,
       status: 'ready',
-      key: state.nextKey,
       kdf: state.nextKdf,
+      vaultExists,
     });
   }
 

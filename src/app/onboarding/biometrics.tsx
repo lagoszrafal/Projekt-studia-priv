@@ -19,7 +19,7 @@ export default function BiometricsScreen() {
     const biometricService = createBiometricVaultService();
     const userSettings = new SQLiteUserSettingsRepository(db);
     try {
-      await biometricService.enable();
+      await biometricService.enable(db);
       try {
         await userSettings.setBiometricsEnabled(true);
       } catch (reason) {

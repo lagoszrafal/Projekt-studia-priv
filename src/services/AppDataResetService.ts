@@ -56,7 +56,7 @@ function clearCachedVaultArtifacts(): void {
   for (const entry of cacheDirectory.list()) {
     if (
       entry instanceof File &&
-      /^vaultly-(?:staging-[^/]+\.db|restore-\d+\.db|backup-[^/]+\.vaultly)(?:-(?:wal|shm))?$/.test(entry.name)
+      /^vaultly-(?:staging-[^/]+\.db|restore-\d+\.db|backup-[^/]+\.vaultly|passwords-[^/]+\.json)(?:-(?:wal|shm))?$/.test(entry.name)
     ) {
       entry.delete();
     }

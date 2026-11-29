@@ -7,6 +7,8 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useTheme } from '@/theme/theme';
 import type { AutoLockSeconds, ClipboardClearSeconds } from '@/types/Settings';
 import type { ThemePreference } from '@/theme/theme';
+import { databaseCipherService } from '@/services/container';
+import { useAuthStore } from '@/store/authStore';
 
 const DEFAULT_AUTO_LOCK_SECONDS: AutoLockSeconds = 30;
 const DEFAULT_CLIPBOARD_CLEAR_SECONDS: ClipboardClearSeconds = 30;
@@ -20,10 +22,22 @@ export function UserSettingsBootstrap({ children }: PropsWithChildren) {
   const [attempt, setAttempt] = useState(0);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const authStatus = useAuthStore((state) => state.status);
   const { colors, spacing, typography } = useTheme();
 
   useEffect(() => {
     let active = true;
+    if (!databaseCipherService.isKeyed(db)) {
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        setTheme(DEFAULT_THEME);
+        setAutoLockSeconds(DEFAULT_AUTO_LOCK_SECONDS);
+        setClipboardClearSeconds(DEFAULT_CLIPBOARD_CLEAR_SECONDS);
+        setError(null);
+        setReady(true);
+      });
+      return () => { active = false; };
+    }
     const userSettings = new SQLiteUserSettingsRepository(db);
 
     Promise.all([
@@ -63,7 +77,7 @@ export function UserSettingsBootstrap({ children }: PropsWithChildren) {
       });
 
     return () => { active = false; };
-  }, [attempt, db, setAutoLockSeconds, setClipboardClearSeconds, setTheme]);
+  }, [attempt, authStatus, db, setAutoLockSeconds, setClipboardClearSeconds, setTheme]);
 
   if (ready) return children;
 

@@ -24,7 +24,7 @@ export class AuthService {
   hasVault(): Promise<boolean> {
     if (this.databaseCipher.isUnsupportedDatabase(this.db)) return Promise.resolve(true);
     if (this.databaseCipher.isFreshDatabase(this.db)) return Promise.resolve(false);
-    return this.metadataRepository.exists();
+    return this.databaseCipher.hasStoredVaultState();
   }
 
   async createVault(masterPassword: string): Promise<void> {
@@ -57,13 +57,19 @@ export class AuthService {
   async unlock(masterPassword: string): Promise<void> {
     // An unlock attempt must never reuse key material left by an older session.
     this.session.lock();
-    this.databaseCipher.assertSupportedDatabase(this.db);
-    const metadata = await this.metadataRepository.get();
-    if (!metadata) throw new VaultCorruptedError();
 
     let kek: Awaited<ReturnType<CryptoProvider['deriveKey']>> | null = null;
     try {
-      kek = await this.crypto.deriveKey(masterPassword, metadata.kdf);
+      const state = await this.databaseCipher.getState();
+      if (!state) throw new Error('Brak metadanych zaszyfrowanej bazy.');
+      kek = await this.crypto.deriveKey(masterPassword, state.kdf);
+      try {
+        await this.databaseCipher.openWithKey(this.db, kek);
+      } catch {
+        throw new InvalidMasterPasswordError();
+      }
+      const metadata = await this.metadataRepository.get();
+      if (!metadata) throw new VaultCorruptedError();
       let vaultKeyBytes: Uint8Array;
       try {
         vaultKeyBytes = await this.crypto.decrypt(metadata.wrappedVaultKey, kek, VAULT_KEY_AAD);
@@ -72,6 +78,7 @@ export class AuthService {
       }
 
       try {
+        await this.databaseCipher.markReady(kek, state.kdf);
         this.session.open({ bytes: vaultKeyBytes });
       } catch (error) {
         this.crypto.destroyKey({ bytes: vaultKeyBytes });

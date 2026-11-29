@@ -92,8 +92,11 @@ describe('DatabaseCipherService', () => {
     const service = new DatabaseCipherService(storage);
 
     await service.initialize(db);
+    expect(calls).toHaveLength(0);
+    expect(service.isKeyed(db)).toBe(false);
 
-    expect(calls[0]).toBe(`PRAGMA key = "x'${'ab'.repeat(32)}'";`);
+    await service.openWithKey(db, { bytes: new Uint8Array(32).fill(0xab) });
+    expect(calls).toContain(`PRAGMA key = "x'${'ab'.repeat(32)}'";`);
     expect(service.isKeyed(db)).toBe(true);
     expect(calls).toContain('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   });
@@ -112,22 +115,23 @@ describe('DatabaseCipherService', () => {
     const nextKdf = { ...kdf, salt: '1112131415161718191a1b1c1d1e1f20' };
 
     await service.initialize(db);
+    await service.openWithKey(db, { bytes: new Uint8Array(32).fill(0xab) });
     await service.beginResetKeyRotation(db, key, nextKdf);
     expect(JSON.parse(read() ?? '{}')).toMatchObject({
       status: 'resetting',
-      key: state.key,
       nextKey: 'cd'.repeat(32),
       nextKdf,
+      vaultExists: true,
     });
 
     await service.completeResetKeyRotation(db);
 
     expect(calls).toContain(`PRAGMA rekey = "x'${'cd'.repeat(32)}'";`);
     expect(JSON.parse(read() ?? '{}')).toEqual({
-      version: 1,
+      version: 2,
       status: 'ready',
-      key: 'cd'.repeat(32),
       kdf: nextKdf,
+      vaultExists: false,
     });
   });
 
@@ -208,9 +212,8 @@ describe('DatabaseCipherService', () => {
   it('recovers a reset that already rekeyed the database before app shutdown', async () => {
     mockDatabaseFileSize = 4096;
     const state = {
-      version: 1,
+      version: 2,
       status: 'resetting',
-      key: 'ab'.repeat(32),
       kdf,
       nextKey: 'cd'.repeat(32),
       nextKdf: { ...kdf, salt: '1112131415161718191a1b1c1d1e1f20' },
@@ -226,7 +229,6 @@ describe('DatabaseCipherService', () => {
     expect(service.isKeyed(db)).toBe(true);
     expect(JSON.parse(read() ?? '{}')).toMatchObject({
       status: 'ready',
-      key: state.nextKey,
       kdf: state.nextKdf,
     });
   });
@@ -244,6 +246,31 @@ describe('DatabaseCipherService', () => {
     const { storage, read } = createStorage(JSON.stringify(state));
     const { db, calls } = createDb();
     const service = new DatabaseCipherService(storage);
+    mockProbeAcceptedKey = state.nextKey;
+
+    await service.initialize(db);
+
+    expect(calls).toContain(`PRAGMA key = "x'${state.nextKey}'";`);
+    expect(JSON.parse(read() ?? '{}')).toMatchObject({
+      status: 'ready',
+      kdf: state.nextKdf,
+      vaultExists: false,
+    });
+  });
+
+  it('uses the old key and finishes rekeying when reset stopped before rekey', async () => {
+    mockDatabaseFileSize = 4096;
+    const state = {
+      version: 2,
+      status: 'resetting',
+      key: 'ab'.repeat(32),
+      kdf,
+      nextKey: 'cd'.repeat(32),
+      nextKdf: { ...kdf, salt: '1112131415161718191a1b1c1d1e1f20' },
+    };
+    const { storage, read } = createStorage(JSON.stringify(state));
+    const { db, calls } = createDb();
+    const service = new DatabaseCipherService(storage);
     mockProbeAcceptedKey = state.key;
 
     await service.initialize(db);
@@ -252,8 +279,43 @@ describe('DatabaseCipherService', () => {
     expect(calls).toContain(`PRAGMA rekey = "x'${state.nextKey}'";`);
     expect(JSON.parse(read() ?? '{}')).toMatchObject({
       status: 'ready',
-      key: state.nextKey,
       kdf: state.nextKdf,
+      vaultExists: false,
+    });
+  });
+
+  it('preserves vaultExists when reset recovery finds existing vault metadata', async () => {
+    mockDatabaseFileSize = 4096;
+    const state = {
+      version: 2,
+      status: 'resetting',
+      key: 'ab'.repeat(32),
+      kdf,
+      nextKey: 'cd'.repeat(32),
+      nextKdf: { ...kdf, salt: '1112131415161718191a1b1c1d1e1f20' },
+    };
+    const { storage, read } = createStorage(JSON.stringify(state));
+    const { db, calls } = createDb();
+    db.getFirstAsync = jest.fn(async (sql: string) => {
+      calls.push(sql);
+      if (sql.includes("name = 'vault_metadata'")) return { name: 'vault_metadata' };
+      if (sql.includes('COUNT(*) AS count FROM vault_metadata')) return { count: 1 };
+      if (sql === 'PRAGMA cipher_version') return { cipher_version: '4.7.0' };
+      if (sql === 'PRAGMA wal_checkpoint(TRUNCATE)') return { busy: 0 };
+      return { count: 0 };
+    }) as SQLiteDatabase['getFirstAsync'];
+    db.withTransactionAsync = jest.fn(async (operation: () => Promise<void>) => operation());
+    db.runAsync = jest.fn(async () => ({ changes: 1, lastInsertRowId: 1 }));
+    const service = new DatabaseCipherService(storage);
+    mockProbeAcceptedKey = state.key;
+
+    await service.initialize(db);
+
+    expect(calls).toContain(`PRAGMA rekey = "x'${state.nextKey}'";`);
+    expect(JSON.parse(read() ?? '{}')).toMatchObject({
+      status: 'ready',
+      kdf: state.nextKdf,
+      vaultExists: true,
     });
   });
 });

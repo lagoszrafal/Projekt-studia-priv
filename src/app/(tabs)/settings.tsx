@@ -164,7 +164,7 @@ export default function SettingsScreen() {
     const userSettings = new SQLiteUserSettingsRepository(db);
     try {
       if (enabled) {
-        await biometricService.enable();
+        await biometricService.enable(db);
         try {
           await userSettings.setBiometricsEnabled(true);
         } catch (error) {
@@ -272,6 +272,7 @@ export default function SettingsScreen() {
 
   const logout = () => {
     vaultSession.lock();
+    databaseCipherService.lockDatabase(db);
     clearSensitiveState();
     lock();
     router.replace('/unlock');

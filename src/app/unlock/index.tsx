@@ -6,7 +6,6 @@ import { BrandMark, Card, Screen, SecureInput, VaultlyButton } from '@/component
 import { useTheme } from '@/theme/theme';
 import { createAuthService, createBiometricVaultService, createVaultService, databaseCipherService, vaultSession } from '@/services/container';
 import { LegacyDatabaseUnsupportedError } from '@/database/DatabaseCipherService';
-import { SQLiteUserSettingsRepository } from '@/database/repositories/SQLiteUserSettingsRepository';
 import { useAuthStore } from '@/store/authStore';
 import { useVaultStore } from '@/store/vaultStore';
 
@@ -26,17 +25,13 @@ export default function UnlockScreen() {
   useEffect(() => {
     let active = true;
     const biometricService = createBiometricVaultService();
-    const userSettings = new SQLiteUserSettingsRepository(db);
-    Promise.all([userSettings.getBiometricsEnabled(), biometricService.isEnabled()])
-      .then(async ([savedPreference, operationallyEnabled]) => {
-        const enabled = savedPreference ?? operationallyEnabled;
-        if (savedPreference === null) await userSettings.setBiometricsEnabled(enabled);
-        if (!enabled && operationallyEnabled) await biometricService.disable();
-        if (active) setBiometricsEnabled(enabled && operationallyEnabled);
+    biometricService.isEnabled()
+      .then((enabled) => {
+        if (active) setBiometricsEnabled(enabled);
       })
       .catch(() => { if (active) setBiometricsEnabled(false); });
     return () => { active = false; };
-  }, [db]);
+  }, []);
 
   const finishUnlock = () => {
     markUnlocked();
@@ -50,6 +45,7 @@ export default function UnlockScreen() {
       return true;
     } catch {
       vaultSession.lock();
+      databaseCipherService.lockDatabase(db);
       clearSensitiveState();
       unlockFailed('Nie udało się wczytać zapisanych wpisów. Spróbuj ponownie.');
       return false;
@@ -65,6 +61,7 @@ export default function UnlockScreen() {
       await loadVaultAndFinish();
     } catch (error) {
       vaultSession.lock();
+      databaseCipherService.lockDatabase(db);
       unlockFailed(error instanceof LegacyDatabaseUnsupportedError
         ? error.message
         : 'Nie udało się odblokować sejfu. Sprawdź hasło i spróbuj ponownie.');
@@ -78,8 +75,7 @@ export default function UnlockScreen() {
     clearSensitiveState();
     beginUnlock();
     try {
-      databaseCipherService.assertSupportedDatabase(db);
-      const unlocked = await createBiometricVaultService().unlock();
+      const unlocked = await createBiometricVaultService().unlock(db);
       if (!unlocked) {
         setBiometricsEnabled(false);
         unlockFailed('Biometria została wyłączona. Użyj hasła głównego.');
@@ -88,6 +84,7 @@ export default function UnlockScreen() {
       await loadVaultAndFinish();
     } catch (error) {
       vaultSession.lock();
+      databaseCipherService.lockDatabase(db);
       unlockFailed(error instanceof LegacyDatabaseUnsupportedError
         ? error.message
         : 'Nie udało się potwierdzić tożsamości. Użyj hasła głównego.');

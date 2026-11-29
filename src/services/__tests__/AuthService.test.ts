@@ -6,7 +6,6 @@ import type { DatabaseCipherService } from '@/database/DatabaseCipherService';
 import type { VaultMetadata, VaultMetadataRepository } from '@/database/repositories/VaultMetadataRepository';
 import { SQLiteVaultMetadataRepository } from '@/database/repositories/SQLiteVaultMetadataRepository';
 import { VaultSession } from '@/security/VaultSession';
-import { LegacyDatabaseUnsupportedError } from '@/database/DatabaseCipherService';
 import { AuthService } from '../AuthService';
 
 class MemoryMetadataRepository implements VaultMetadataRepository {
@@ -22,20 +21,18 @@ class FixedRandom implements SecureRandom {
 }
 
 class FakeDatabaseCipher {
-  state: { status: 'pending' | 'migrating' | 'ready' } | null = null;
+  state: { status: 'pending' | 'migrating' | 'ready'; kdf?: KdfMetadata } | null = null;
   keyed = false;
   restorations = 0;
-  async encryptNewDatabase() { this.keyed = true; this.state = { status: 'pending' }; }
-  async markReady() { this.state = { status: 'ready' }; }
+  async encryptNewDatabase(_db: SQLiteDatabase, _key: SecretKey, kdf: KdfMetadata) { this.keyed = true; this.state = { status: 'pending', kdf }; }
+  async markReady(_key: SecretKey, kdf: KdfMetadata) { this.state = { status: 'ready', kdf }; }
   async openWithKey(_db: SQLiteDatabase, key: SecretKey) {
     if (!key.bytes[0]) throw new Error('Nieprawidłowy klucz.');
+    this.keyed = true;
   }
   async restoreDatabase() { this.restorations += 1; }
   async getState() { return this.state; }
   isUnsupportedDatabase() { return false; }
-  assertSupportedDatabase() {
-    if (!this.keyed) throw new LegacyDatabaseUnsupportedError();
-  }
   isFreshDatabase() { return !this.keyed; }
   isKeyed() { return this.keyed; }
 }
@@ -102,26 +99,6 @@ describe('AuthService', () => {
     expect(session.isOpen()).toBe(false);
     await service.unlock('test-only-passphrase');
     expect(session.requireKey().bytes).toEqual(new Uint8Array([7, 8, 9]));
-  });
-
-  it('refuses to unlock a database without a supported SQLCipher key', async () => {
-    const crypto = new FakeCrypto();
-    const repository = new MemoryMetadataRepository();
-    const session = new VaultSession(crypto);
-    const databaseCipher = new FakeDatabaseCipher();
-    const service = new AuthService(
-      crypto,
-      new FixedRandom(),
-      repository,
-      session,
-      {} as SQLiteDatabase,
-      databaseCipher as unknown as DatabaseCipherService,
-    );
-    await service.createVault('test-only-passphrase');
-    databaseCipher.keyed = false;
-
-    await expect(service.unlock('test-only-passphrase')).rejects.toBeInstanceOf(LegacyDatabaseUnsupportedError);
-    expect(session.isOpen()).toBe(false);
   });
 
   it('zamyka poprzednią sesję, gdy ponowne odblokowanie się nie powiedzie', async () => {

@@ -24,7 +24,7 @@ export async function exportDatabaseCopy(
   const exportFile = new File(Paths.cache, fileName);
   let closed = false;
   try {
-    const key = await databaseCipher.getKeyHex();
+    const key = await databaseCipher.getKeyHex(db);
     const kdf = await databaseCipher.getKdfMetadata();
     await backup.execAsync(`PRAGMA key = "x'${key}'";`);
     const cipherVersion = await backup.getFirstAsync<{ cipher_version: string }>('PRAGMA cipher_version');

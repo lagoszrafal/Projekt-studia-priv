@@ -101,7 +101,7 @@ export default function ImportBackupScreen() {
       let biometricRestoreError: string | null = null;
       try {
         if (useBiometrics) {
-          await biometricVault.enable();
+          await biometricVault.enable(db);
         } else {
           await biometricVault.disable();
         }

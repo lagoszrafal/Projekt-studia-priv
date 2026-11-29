@@ -2,7 +2,7 @@ import { Redirect } from 'expo-router';
 import { useEffect } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useAuthStore } from '@/store/authStore';
-import { createAuthService, databaseCipherService } from '@/services/container';
+import { createAuthService } from '@/services/container';
 
 export default function Index() {
   const db = useSQLiteContext();
@@ -19,10 +19,7 @@ export default function Index() {
         try {
           hasVault = await authService.hasVault();
         } catch (error) {
-          const cipherState = await databaseCipherService.getState();
-          if (!cipherState || cipherState.status === 'ready') throw error;
-          await databaseCipherService.activateStoredKey(db);
-          hasVault = await authService.hasVault();
+          throw error;
         }
         initialize(hasVault);
       } catch {
