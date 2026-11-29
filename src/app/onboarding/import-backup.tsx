@@ -9,10 +9,20 @@ import { useTheme } from '@/theme/theme';
 import { createAuthService, createBiometricVaultService } from '@/services/container';
 import { importDatabaseCopy } from '@/services/DatabaseImportService';
 import { useAuthStore } from '@/store/authStore';
+import { useSettingsStore } from '@/store/settingsStore';
+import type { AutoLockSeconds, ClipboardClearSeconds } from '@/types/Settings';
+import type { ThemePreference } from '@/theme/theme';
+
+const DEFAULT_AUTO_LOCK_SECONDS: AutoLockSeconds = 30;
+const DEFAULT_CLIPBOARD_CLEAR_SECONDS: ClipboardClearSeconds = 30;
+const DEFAULT_THEME: ThemePreference = 'system';
 
 export default function ImportBackupScreen() {
   const db = useSQLiteContext();
   const unlock = useAuthStore((state) => state.unlock);
+  const setTheme = useSettingsStore((state) => state.setTheme);
+  const setAutoLockSeconds = useSettingsStore((state) => state.setAutoLockSeconds);
+  const setClipboardClearSeconds = useSettingsStore((state) => state.setClipboardClearSeconds);
   const { colors, spacing, typography } = useTheme();
   const [backupUri, setBackupUri] = useState<string | null>(null);
   const [backupName, setBackupName] = useState<string | null>(null);
@@ -44,7 +54,50 @@ export default function ImportBackupScreen() {
       await importDatabaseCopy(backupUri, password, createAuthService(db));
       const userSettings = new SQLiteUserSettingsRepository(db);
       const biometricVault = createBiometricVaultService();
-      const useBiometrics = await userSettings.getBiometricsEnabled();
+      const settingsRestoreWarnings: string[] = [];
+
+      try {
+        const savedTheme = await userSettings.getTheme();
+        const theme = savedTheme ?? DEFAULT_THEME;
+        if (savedTheme === null) await userSettings.setTheme(theme);
+        setTheme(theme);
+      } catch (reason) {
+        settingsRestoreWarnings.push(`Motyw: ${reason instanceof Error ? reason.message : 'nieznany błąd.'}`);
+        setTheme(DEFAULT_THEME);
+      }
+
+      try {
+        const savedAutoLockSeconds = await userSettings.getAutoLockSeconds();
+        const autoLockSeconds = savedAutoLockSeconds ?? DEFAULT_AUTO_LOCK_SECONDS;
+        if (savedAutoLockSeconds === null) await userSettings.setAutoLockSeconds(autoLockSeconds);
+        setAutoLockSeconds(autoLockSeconds);
+      } catch (reason) {
+        settingsRestoreWarnings.push(`Automatyczna blokada: ${reason instanceof Error ? reason.message : 'nieznany błąd.'}`);
+        setAutoLockSeconds(DEFAULT_AUTO_LOCK_SECONDS);
+      }
+
+      try {
+        const savedClipboardClearSeconds = await userSettings.getClipboardClearSeconds();
+        const clipboardClearSeconds = savedClipboardClearSeconds === undefined
+          ? DEFAULT_CLIPBOARD_CLEAR_SECONDS
+          : savedClipboardClearSeconds;
+        if (savedClipboardClearSeconds === undefined) {
+          await userSettings.setClipboardClearSeconds(clipboardClearSeconds);
+        }
+        setClipboardClearSeconds(clipboardClearSeconds);
+      } catch (reason) {
+        settingsRestoreWarnings.push(`Czyszczenie schowka: ${reason instanceof Error ? reason.message : 'nieznany błąd.'}`);
+        setClipboardClearSeconds(DEFAULT_CLIPBOARD_CLEAR_SECONDS);
+      }
+
+      let useBiometrics = false;
+      try {
+        const savedBiometricPreference = await userSettings.getBiometricsEnabled();
+        useBiometrics = savedBiometricPreference ?? false;
+        if (savedBiometricPreference === null) await userSettings.setBiometricsEnabled(false);
+      } catch (reason) {
+        settingsRestoreWarnings.push(`Biometria: ${reason instanceof Error ? reason.message : 'nieznany błąd.'}`);
+      }
       let biometricRestoreError: string | null = null;
       try {
         if (useBiometrics) {
@@ -66,10 +119,14 @@ export default function ImportBackupScreen() {
       }
       setPassword('');
       unlock();
-      if (biometricRestoreError) {
+      const restoreWarnings = [
+        ...settingsRestoreWarnings,
+        biometricRestoreError ? `Biometria: ${biometricRestoreError}` : null,
+      ].filter((warning): warning is string => warning !== null);
+      if (restoreWarnings.length > 0) {
         Alert.alert(
-          'Sejf przywrócono bez biometrii',
-          `Nie udało się przywrócić ustawienia biometrii: ${biometricRestoreError}`,
+          'Sejf przywrócono z problemami ustawień',
+          restoreWarnings.join('\n'),
           [{ text: 'OK', onPress: () => router.replace('/(tabs)/vault') }],
         );
       } else {

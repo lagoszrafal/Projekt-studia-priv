@@ -54,6 +54,8 @@ export default function SettingsScreen() {
   const db = useSQLiteContext();
   const [resetting, setResetting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [autoLockSaving, setAutoLockSaving] = useState(false);
+  const [otherSettingsSaving, setOtherSettingsSaving] = useState(false);
   const [biometricsEnabled, setBiometricsEnabled] = useState(false);
   const [biometricsAvailable, setBiometricsAvailable] = useState(false);
   const [biometricsLoading, setBiometricsLoading] = useState(true);
@@ -68,6 +70,54 @@ export default function SettingsScreen() {
   const resetForOnboarding = useAuthStore((state) => state.resetForOnboarding);
   const clearSensitiveState = useVaultStore((state) => state.clearSensitiveState);
   const { colors, spacing, typography } = useTheme();
+
+  const saveAutoLockPreference = async (seconds: AutoLockSeconds) => {
+    if (autoLockSaving || autoLockSeconds === seconds) return;
+    setAutoLockSaving(true);
+    try {
+      await new SQLiteUserSettingsRepository(db).setAutoLockSeconds(seconds);
+      setAutoLockSeconds(seconds);
+    } catch (error) {
+      Alert.alert(
+        'Nie można zapisać czasu blokady',
+        error instanceof Error ? error.message : 'Wystąpił nieznany błąd.',
+      );
+    } finally {
+      setAutoLockSaving(false);
+    }
+  };
+
+  const saveThemePreference = async (theme: ThemePreference) => {
+    if (otherSettingsSaving || selected === theme) return;
+    setOtherSettingsSaving(true);
+    try {
+      await new SQLiteUserSettingsRepository(db).setTheme(theme);
+      setTheme(theme);
+    } catch (error) {
+      Alert.alert(
+        'Nie można zapisać motywu',
+        error instanceof Error ? error.message : 'Wystąpił nieznany błąd.',
+      );
+    } finally {
+      setOtherSettingsSaving(false);
+    }
+  };
+
+  const saveClipboardClearPreference = async (seconds: ClipboardClearSeconds) => {
+    if (otherSettingsSaving || clipboardClearSeconds === seconds) return;
+    setOtherSettingsSaving(true);
+    try {
+      await new SQLiteUserSettingsRepository(db).setClipboardClearSeconds(seconds);
+      setClipboardClearSeconds(seconds);
+    } catch (error) {
+      Alert.alert(
+        'Nie można zapisać ustawienia schowka',
+        error instanceof Error ? error.message : 'Wystąpił nieznany błąd.',
+      );
+    } finally {
+      setOtherSettingsSaving(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -210,15 +260,15 @@ export default function SettingsScreen() {
     <Text style={[typography.title, { color: colors.textPrimary }]}>Ustawienia</Text>
     <View style={{ gap: spacing.sm }}>
       <Text style={[typography.label, { color: colors.textPrimary }]}>Motyw</Text>
-      <Card>{choices.map((choice) => <RadioChoice key={choice.value} checked={selected === choice.value} label={choice.label} onPress={() => setTheme(choice.value)} />)}</Card>
+      <Card>{choices.map((choice) => <RadioChoice key={choice.value} checked={selected === choice.value} label={choice.label} disabled={otherSettingsSaving} onPress={() => { void saveThemePreference(choice.value); }} />)}</Card>
     </View>
     <View style={{ gap: spacing.sm }}>
       <Text style={[typography.label, { color: colors.textPrimary }]}>Automatyczna blokada</Text>
-      <Card>{lockChoices.map((choice) => <RadioChoice key={choice.value} checked={autoLockSeconds === choice.value} label={choice.label} onPress={() => setAutoLockSeconds(choice.value)} />)}</Card>
+      <Card>{lockChoices.map((choice) => <RadioChoice key={choice.value} checked={autoLockSeconds === choice.value} label={choice.label} disabled={autoLockSaving} onPress={() => { void saveAutoLockPreference(choice.value); }} />)}</Card>
     </View>
     <View style={{ gap: spacing.sm }}>
       <Text style={[typography.label, { color: colors.textPrimary }]}>Czyszczenie schowka</Text>
-      <Card>{clipboardChoices.map((choice) => <RadioChoice key={String(choice.value ?? 'never')} checked={clipboardClearSeconds === choice.value} label={choice.label} onPress={() => setClipboardClearSeconds(choice.value)} />)}</Card>
+      <Card>{clipboardChoices.map((choice) => <RadioChoice key={String(choice.value ?? 'never')} checked={clipboardClearSeconds === choice.value} label={choice.label} disabled={otherSettingsSaving} onPress={() => { void saveClipboardClearPreference(choice.value); }} />)}</Card>
     </View>
     <View style={{ gap: spacing.sm }}>
       <Text style={[typography.label, { color: colors.textPrimary }]}>Biometria</Text>

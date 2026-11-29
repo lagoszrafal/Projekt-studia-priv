@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import type { ThemePreference } from '@/theme/theme';
+import type { AutoLockSeconds, ClipboardClearSeconds } from '@/types/Settings';
 
-export type AutoLockSeconds = 0 | 30 | 60 | 300 | 900;
-export type ClipboardClearSeconds = 30 | 60 | 90 | null;
+export type { AutoLockSeconds, ClipboardClearSeconds } from '@/types/Settings';
 type SettingsStore = {
   theme: ThemePreference;
   autoLockSeconds: AutoLockSeconds;

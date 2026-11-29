@@ -41,8 +41,10 @@ export default function CreateMasterPasswordScreen() {
     <View style={{ gap: spacing.sm }}><Text style={[typography.title, { color: colors.textPrimary }]}>Utwórz hasło główne</Text><Text style={[typography.body, { color: colors.textSecondary }]}>Użyj długiego, unikalnego hasła. Vaultly nie będzie go przechowywać.</Text></View>
     <View style={{ gap: spacing.lg }}>
       <SecureInput label="Hasło główne" value={password} onChangeText={setPassword} textContentType="newPassword" error={tooShort ? 'Użyj co najmniej 12 znaków.' : undefined} />
-      <PasswordStrengthMeter password={password} />
-      <Text style={[typography.caption, { color: colors.textSecondary }]}>Entropia hasła: {calculatePasswordEntropy(password).entropyBits.toFixed(2)} bitów</Text>
+      <View style={{ gap: spacing.xs }}>
+        <PasswordStrengthMeter password={password} />
+        <Text style={[typography.caption, { color: colors.textSecondary }]}>Entropia hasła: {calculatePasswordEntropy(password).entropyBits.toFixed(2)} bitów</Text>
+      </View>
       <SecureInput label="Powtórz hasło" value={confirmation} onChangeText={setConfirmation} textContentType="newPassword" error={mismatch ? 'Hasła nie są identyczne.' : undefined} />
     </View>
     <Card><Text style={[typography.caption, { color: colors.textSecondary }]}>Hasło nie zostanie zapisane. Posłuży do wyprowadzenia klucza Argon2id, który opakuje losowy klucz sejfu.</Text></Card>

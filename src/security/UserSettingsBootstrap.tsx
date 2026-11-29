@@ -1,0 +1,83 @@
+import { useEffect, useState, type PropsWithChildren } from 'react';
+import { Text, View } from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
+import { Screen, VaultlyButton } from '@/components/ui';
+import { SQLiteUserSettingsRepository } from '@/database/repositories/SQLiteUserSettingsRepository';
+import { useSettingsStore } from '@/store/settingsStore';
+import { useTheme } from '@/theme/theme';
+import type { AutoLockSeconds, ClipboardClearSeconds } from '@/types/Settings';
+import type { ThemePreference } from '@/theme/theme';
+
+const DEFAULT_AUTO_LOCK_SECONDS: AutoLockSeconds = 30;
+const DEFAULT_CLIPBOARD_CLEAR_SECONDS: ClipboardClearSeconds = 30;
+const DEFAULT_THEME: ThemePreference = 'system';
+
+export function UserSettingsBootstrap({ children }: PropsWithChildren) {
+  const db = useSQLiteContext();
+  const setTheme = useSettingsStore((state) => state.setTheme);
+  const setAutoLockSeconds = useSettingsStore((state) => state.setAutoLockSeconds);
+  const setClipboardClearSeconds = useSettingsStore((state) => state.setClipboardClearSeconds);
+  const [attempt, setAttempt] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { colors, spacing, typography } = useTheme();
+
+  useEffect(() => {
+    let active = true;
+    const userSettings = new SQLiteUserSettingsRepository(db);
+
+    Promise.all([
+      userSettings.getTheme(),
+      userSettings.getAutoLockSeconds(),
+      userSettings.getClipboardClearSeconds(),
+    ])
+      .then(async ([savedTheme, savedSeconds, savedClipboardSeconds]) => {
+        const theme = savedTheme ?? DEFAULT_THEME;
+        const seconds = savedSeconds ?? DEFAULT_AUTO_LOCK_SECONDS;
+        const clipboardSeconds = savedClipboardSeconds === undefined
+          ? DEFAULT_CLIPBOARD_CLEAR_SECONDS
+          : savedClipboardSeconds;
+        if (savedTheme === null) await userSettings.setTheme(theme);
+        if (savedSeconds === null) await userSettings.setAutoLockSeconds(seconds);
+        if (savedClipboardSeconds === undefined) {
+          await userSettings.setClipboardClearSeconds(clipboardSeconds);
+        }
+        if (!active) return;
+        setTheme(theme);
+        setAutoLockSeconds(seconds);
+        setClipboardClearSeconds(clipboardSeconds);
+        setError(null);
+        setReady(true);
+      })
+      .catch((reason: unknown) => {
+        if (!active) return;
+        if (reason instanceof Error && /no such table:\s*settings/i.test(reason.message)) {
+          setTheme(DEFAULT_THEME);
+          setAutoLockSeconds(DEFAULT_AUTO_LOCK_SECONDS);
+          setClipboardClearSeconds(DEFAULT_CLIPBOARD_CLEAR_SECONDS);
+          setError(null);
+          setReady(true);
+          return;
+        }
+        setError(reason instanceof Error ? reason.message : 'Nieznany błąd odczytu ustawień.');
+      });
+
+    return () => { active = false; };
+  }, [attempt, db, setAutoLockSeconds, setClipboardClearSeconds, setTheme]);
+
+  if (ready) return children;
+
+  return <Screen contentStyle={{ justifyContent: 'center', gap: spacing.md }}>
+    <View style={{ gap: spacing.sm }}>
+      <Text style={[typography.heading, { color: colors.textPrimary }]}>
+        {error ? 'Nie można odczytać ustawień sejfu' : 'Wczytywanie ustawień…'}
+      </Text>
+      {error ? (
+        <Text accessibilityRole="alert" style={[typography.body, { color: colors.textSecondary }]}>
+          {error}
+        </Text>
+      ) : null}
+    </View>
+    {error ? <VaultlyButton label="Spróbuj ponownie" onPress={() => setAttempt((value) => value + 1)} /> : null}
+  </Screen>;
+}
