@@ -9,7 +9,7 @@ function createVault(initialEntries: VaultEntry[] = []) {
       ...input,
       id: `entry-${entries.length + 1}`,
       type: 'login',
-      createdAt: 1,
+      createdAt: input.createdAt ?? 1,
       updatedAt: 1,
     };
     entries.push(entry);
@@ -46,6 +46,8 @@ describe('importPasswordList', () => {
         password: 'old-password',
         url: 'https://example.com',
         notes: 'Work account',
+        createdAt: '1970-01-01T00:00:00.001Z',
+        favorite: true,
       },
       {
         name: 'Email',
@@ -89,6 +91,54 @@ describe('importPasswordList', () => {
 
     expect(result).toEqual({ imported: 1, skipped: 1 });
     expect(entries).toHaveLength(1);
+  });
+
+  it('preserves the imported creation date and favorite status', async () => {
+    const { entries, vault } = createVault();
+
+    await importPasswordList(JSON.stringify([{
+      name: 'Email',
+      username: 'alice',
+      password: 'secret',
+      createdAt: '2024-01-02T03:04:05.006Z',
+      favorite: true,
+    }]), vault);
+
+    expect(entries[0]).toMatchObject({
+      createdAt: new Date('2024-01-02T03:04:05.006Z').getTime(),
+      favorite: true,
+    });
+  });
+
+  it('treats a different creation date or favorite status as a distinct entry', async () => {
+    const { entries, vault } = createVault([existingEntry]);
+
+    const result = await importPasswordList(JSON.stringify([
+      {
+        name: 'Email',
+        username: 'alice',
+        password: 'old-password',
+        url: 'https://example.com',
+        notes: 'Work account',
+        createdAt: '1970-01-01T00:00:00.002Z',
+        favorite: true,
+      },
+      {
+        name: 'Email',
+        username: 'alice',
+        password: 'old-password',
+        url: 'https://example.com',
+        notes: 'Work account',
+        createdAt: '1970-01-01T00:00:00.001Z',
+        favorite: false,
+      },
+    ]), vault);
+
+    expect(result).toEqual({ imported: 2, skipped: 0 });
+    expect(entries.slice(1).map(({ createdAt, favorite }) => ({ createdAt, favorite }))).toEqual([
+      { createdAt: 2, favorite: true },
+      { createdAt: 1, favorite: false },
+    ]);
   });
 
   it('validates the entire file before adding any entries', async () => {

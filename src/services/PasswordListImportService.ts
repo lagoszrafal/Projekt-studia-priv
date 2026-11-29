@@ -1,7 +1,7 @@
 import type { NewLoginEntry, VaultService } from './VaultService';
 
 type PasswordListEntry = Pick<NewLoginEntry, 'name' | 'username' | 'password'> &
-  Partial<Pick<NewLoginEntry, 'url' | 'notes'>>;
+  Partial<Pick<NewLoginEntry, 'url' | 'notes' | 'createdAt' | 'favorite'>>;
 
 type PasswordListImportResult = {
   imported: number;
@@ -24,7 +24,7 @@ export async function importPasswordList(
     }
 
     try {
-      const created = await vault.create({ ...entry, favorite: false });
+      const created = await vault.create({ ...entry, favorite: entry.favorite ?? false });
       existingEntries.push(created);
       imported += 1;
     } catch (reason) {
@@ -54,7 +54,13 @@ function parsePasswordList(json: string): PasswordListEntry[] {
       typeof value.username !== 'string' ||
       typeof value.password !== 'string' ||
       (value.url !== undefined && typeof value.url !== 'string') ||
-      (value.notes !== undefined && typeof value.notes !== 'string')) {
+      (value.notes !== undefined && typeof value.notes !== 'string') ||
+      (value.favorite !== undefined && typeof value.favorite !== 'boolean')) {
+      throw new Error(`Wpis ${index + 1} w pliku JSON ma nieprawidłowy format.`);
+    }
+
+    const createdAt = parseCreatedAt(value.createdAt);
+    if (createdAt === null) {
       throw new Error(`Wpis ${index + 1} w pliku JSON ma nieprawidłowy format.`);
     }
 
@@ -64,8 +70,19 @@ function parsePasswordList(json: string): PasswordListEntry[] {
       password: value.password,
       ...(value.url === undefined ? {} : { url: value.url }),
       ...(value.notes === undefined ? {} : { notes: value.notes }),
+      ...(createdAt === undefined ? {} : { createdAt }),
+      ...(value.favorite === undefined ? {} : { favorite: value.favorite }),
     };
   });
+}
+
+function parseCreatedAt(value: unknown): number | null | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') return null;
+
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString() !== value) return null;
+  return timestamp;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -80,5 +97,7 @@ function haveSamePasswordData(
     existing.username === incoming.username &&
     existing.password === incoming.password &&
     existing.url === incoming.url &&
-    existing.notes === incoming.notes;
+    existing.notes === incoming.notes &&
+    (incoming.createdAt === undefined || existing.createdAt === incoming.createdAt) &&
+    (incoming.favorite === undefined || existing.favorite === incoming.favorite);
 }

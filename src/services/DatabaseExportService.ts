@@ -59,12 +59,14 @@ export async function exportPasswordList(entries: readonly VaultEntry[]): Promis
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
   const fileName = `vaultly-passwords-${timestamp}.json`;
   const exportFile = new File(Paths.cache, fileName);
-  const passwords = entries.map(({ name, username, password, url, notes }) => ({
+  const passwords = entries.map(({ name, username, password, url, notes, createdAt, favorite }) => ({
     name,
     username,
     password,
     url,
     notes,
+    createdAt: new Date(createdAt).toISOString(),
+    favorite,
   }));
   try {
     exportFile.create({ overwrite: true });

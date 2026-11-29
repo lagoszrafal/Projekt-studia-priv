@@ -80,4 +80,22 @@ describe('VaultService', () => {
     expect(repository.records).toHaveLength(1);
     expect(repository.records[0]!.syncVersion).toBe(2);
   });
+
+  it('preserves an imported creation date when creating a vault entry', async () => {
+    const repository = new MemoryVaultRepository();
+    const crypto = new ReversibleTestCrypto();
+    const session = new VaultSession(crypto);
+    session.open({ bytes: new Uint8Array(32).fill(7) });
+
+    const created = await new VaultService(repository, crypto, session).create({
+      name: 'Imported',
+      username: 'alice',
+      password: 'secret',
+      favorite: true,
+      createdAt: 1,
+    });
+
+    expect(created.createdAt).toBe(1);
+    expect(repository.records[0]?.createdAt).toBe(1);
+  });
 });

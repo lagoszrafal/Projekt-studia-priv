@@ -7,7 +7,7 @@ import { VaultCorruptedError } from '@/utils/errors';
 import { deserializeVaultEntry, serializeVaultEntry } from './VaultEntrySerializer';
 
 export type NewLoginEntry = Pick<VaultEntry, 'name' | 'username' | 'password' | 'favorite'> &
-  Partial<Pick<VaultEntry, 'url' | 'notes' | 'categoryId'>>;
+  Partial<Pick<VaultEntry, 'url' | 'notes' | 'categoryId' | 'createdAt'>>;
 
 const entryAad = (id: string) => new TextEncoder().encode(`vaultly:entry:${id}:login:v1`);
 
@@ -30,14 +30,20 @@ export class VaultService {
 
   async create(input: NewLoginEntry): Promise<VaultEntry> {
     const now = Date.now();
-    const entry: VaultEntry = { id: randomUUID(), type: 'login', ...input, createdAt: now, updatedAt: now };
+    const entry: VaultEntry = {
+      id: randomUUID(),
+      type: 'login',
+      ...input,
+      createdAt: input.createdAt ?? now,
+      updatedAt: now,
+    };
     const payload = await this.crypto.encrypt(
       serializeVaultEntry(entry),
       this.session.requireKey(),
       entryAad(entry.id),
     );
     await this.repository.insert({
-      id: entry.id, type: 'login', ...payload, createdAt: now, updatedAt: now,
+      id: entry.id, type: 'login', ...payload, createdAt: entry.createdAt, updatedAt: now,
       deletedAt: null, syncVersion: 1,
     });
     return entry;

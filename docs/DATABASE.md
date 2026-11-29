@@ -10,9 +10,9 @@ SQLite używa SQLCipher do szyfrowania całej bazy. Klucz SQLCipher jest wyprowa
 
 Opcja **Ustawienia → Kopia zapasowa** tworzy plik `.vaultly` i udostępnia go przez systemowe menu udostępniania. Plik zawiera zaszyfrowaną kopię bazy SQLCipher oraz jawne parametry KDF (algorytm, sól i parametry Argon2id), ale nie zawiera klucza ani hasła. Hasło główne jest wymagane do wyprowadzenia klucza.
 
-Ustawienia pozwalają również wyeksportować listę haseł do pliku JSON. Zawiera on nazwy, loginy, hasła, adresy URL i notatki w postaci jawnej, bez szyfrowania. Należy chronić taki plik przed dostępem innych osób i usunąć go po użyciu.
+Ustawienia pozwalają również wyeksportować listę haseł do pliku JSON. Zawiera on nazwy, loginy, hasła, adresy URL, notatki, daty utworzenia i informację o ulubionych wpisach w postaci jawnej, bez szyfrowania. Należy chronić taki plik przed dostępem innych osób i usunąć go po użyciu.
 
-Plik w tym samym formacie można zaimportować z ustawień. Wpisy o tej samej nazwie są porównywane także po loginie, haśle, adresie URL i notatkach: identyczne są pomijane, a różniące się są dodawane jako nowe wpisy.
+Plik w tym samym formacie można zaimportować z ustawień. Wpisy o tej samej nazwie są porównywane także po loginie, haśle, adresie URL, notatkach, dacie utworzenia i statusie ulubionego: identyczne są pomijane, a różniące się są dodawane jako nowe wpisy.
 
 Podczas pierwszej konfiguracji można wybrać **Przywróć kopię zapasową**, wskazać plik `.vaultly` i podać hasło główne. Aplikacja weryfikuje kopię i hasło przed zapisaniem jej do lokalnej bazy. Import jest dostępny wyłącznie, gdy lokalny sejf nie istnieje. Starsze pliki `.db` nie zawierają parametrów KDF i nie są przenośne; należy utworzyć nową kopię `.vaultly`.
 

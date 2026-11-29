@@ -115,7 +115,7 @@ describe('exportPasswordList', () => {
     mockSharedContents = undefined;
   });
 
-  it('shares a JSON array containing only the user-facing password fields', async () => {
+  it('shares a JSON array containing the password fields, creation date, and favorite status', async () => {
     await exportPasswordList([{
       id: 'entry-id',
       type: 'login',
@@ -141,6 +141,8 @@ describe('exportPasswordList', () => {
       password: 'secret',
       url: 'https://example.com',
       notes: 'Private note',
+      createdAt: '1970-01-01T00:00:00.001Z',
+      favorite: true,
     }]);
   });
 });
