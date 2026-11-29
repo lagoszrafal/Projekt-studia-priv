@@ -2,6 +2,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as SQLite from 'expo-sqlite';
 import type { DatabaseCipherService } from '@/database/DatabaseCipherService';
+import type { VaultEntry } from '@/types/VaultEntry';
 import { encodeDatabaseBackup } from './DatabaseBackupFormat';
 
 export async function exportDatabaseCopy(
@@ -47,5 +48,33 @@ export async function exportDatabaseCopy(
     if (!closed) await backup.closeAsync();
     if (exportFile.exists) exportFile.delete();
     if (stagingFile.exists) stagingFile.delete();
+  }
+}
+
+export async function exportPasswordList(entries: readonly VaultEntry[]): Promise<void> {
+  if (!(await Sharing.isAvailableAsync())) {
+    throw new Error('Udostępnianie plików nie jest dostępne na tym urządzeniu.');
+  }
+
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const fileName = `vaultly-passwords-${timestamp}.json`;
+  const exportFile = new File(Paths.cache, fileName);
+  const passwords = entries.map(({ name, username, password, url, notes }) => ({
+    name,
+    username,
+    password,
+    url,
+    notes,
+  }));
+  try {
+    exportFile.create({ overwrite: true });
+    exportFile.write(new TextEncoder().encode(JSON.stringify(passwords, null, 2)));
+    await Sharing.shareAsync(exportFile.uri, {
+      dialogTitle: 'Eksportuj jawną listę haseł',
+      mimeType: 'application/json',
+      UTI: 'public.json',
+    });
+  } finally {
+    if (exportFile.exists) exportFile.delete();
   }
 }

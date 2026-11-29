@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { Card, Screen, VaultlyButton } from '@/components/ui';
 import { SQLiteUserSettingsRepository } from '@/database/repositories/SQLiteUserSettingsRepository';
-import { createAppDataResetService, createBiometricVaultService, databaseCipherService, vaultSession } from '@/services/container';
-import { exportDatabaseCopy } from '@/services/DatabaseExportService';
+import { createAppDataResetService, createBiometricVaultService, createVaultService, databaseCipherService, vaultSession } from '@/services/container';
+import { exportDatabaseCopy, exportPasswordList } from '@/services/DatabaseExportService';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useAuthStore } from '@/store/authStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -54,6 +54,7 @@ export default function SettingsScreen() {
   const db = useSQLiteContext();
   const [resetting, setResetting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportingPasswords, setExportingPasswords] = useState(false);
   const [autoLockSaving, setAutoLockSaving] = useState(false);
   const [otherSettingsSaving, setOtherSettingsSaving] = useState(false);
   const [biometricsEnabled, setBiometricsEnabled] = useState(false);
@@ -210,6 +211,35 @@ export default function SettingsScreen() {
     );
   };
 
+  const exportPasswordsAsJson = async () => {
+    setExportingPasswords(true);
+    try {
+      if (!vaultSession.isOpen()) {
+        throw new Error('Odblokuj sejf przed eksportem listy haseł.');
+      }
+      const entries = await createVaultService(db).getAll();
+      await exportPasswordList(entries);
+    } catch (error) {
+      Alert.alert(
+        'Nie udało się wyeksportować listy haseł',
+        error instanceof Error ? error.message : 'Wystąpił nieznany błąd podczas eksportu.',
+      );
+    } finally {
+      setExportingPasswords(false);
+    }
+  };
+
+  const confirmPasswordListExport = () => {
+    Alert.alert(
+      'Wyeksportować jawną listę haseł?',
+      'Plik JSON będzie zawierał loginy, hasła, adresy URL i notatki bez szyfrowania. Każda osoba mająca dostęp do pliku będzie mogła je odczytać. Zapisz go w bezpiecznym miejscu i usuń po użyciu.',
+      [
+        { text: 'Anuluj', style: 'cancel' },
+        { text: 'Eksportuj JSON', style: 'destructive', onPress: () => { void exportPasswordsAsJson(); } },
+      ],
+    );
+  };
+
   const logout = () => {
     vaultSession.lock();
     clearSensitiveState();
@@ -305,14 +335,24 @@ export default function SettingsScreen() {
           label="Eksportuj bazę danych"
           variant="secondary"
           loading={exporting}
-          disabled={resetting}
+          disabled={resetting || exportingPasswords}
           onPress={confirmDatabaseExport}
+        />
+        <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.md }]}>
+          Jawny eksport JSON zawiera hasła bez szyfrowania. Chroń plik przed dostępem innych osób.
+        </Text>
+        <VaultlyButton
+          label="Eksportuj listę haseł (JSON)"
+          variant="secondary"
+          loading={exportingPasswords}
+          disabled={resetting || exporting}
+          onPress={confirmPasswordListExport}
         />
       </Card>
     </View>
     <View style={{ gap: spacing.sm }}>
-      <VaultlyButton label="Wyloguj się" variant="secondary" disabled={resetting || exporting} onPress={confirmLogout} />
-      <VaultlyButton label="Usuń dane aplikacji" loading={resetting} disabled={resetting || exporting} style={{ backgroundColor: colors.danger }} onPress={confirmApplicationReset} />
+      <VaultlyButton label="Wyloguj się" variant="secondary" disabled={resetting || exporting || exportingPasswords} onPress={confirmLogout} />
+      <VaultlyButton label="Usuń dane aplikacji" loading={resetting} disabled={resetting || exporting || exportingPasswords} style={{ backgroundColor: colors.danger }} onPress={confirmApplicationReset} />
     </View>
   </Screen>;
 }

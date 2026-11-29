@@ -3,7 +3,7 @@ import * as Sharing from 'expo-sharing';
 import * as SQLite from 'expo-sqlite';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { DatabaseCipherService } from '@/database/DatabaseCipherService';
-import { exportDatabaseCopy } from '../DatabaseExportService';
+import { exportDatabaseCopy, exportPasswordList } from '../DatabaseExportService';
 
 const mockFileContents = new Map<string, Uint8Array>();
 let mockSharedContents: Uint8Array | undefined;
@@ -52,6 +52,7 @@ jest.mock('expo-sqlite', () => ({
 describe('exportDatabaseCopy', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(Sharing.isAvailableAsync).mockResolvedValue(true);
     mockFileContents.clear();
     mockSharedContents = undefined;
   });
@@ -103,5 +104,43 @@ describe('exportDatabaseCopy', () => {
     await expect(exportDatabaseCopy(db, cipher)).rejects.toThrow('Udostępnianie plików nie jest dostępne');
 
     expect(SQLite.openDatabaseAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe('exportPasswordList', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(Sharing.isAvailableAsync).mockResolvedValue(true);
+    mockFileContents.clear();
+    mockSharedContents = undefined;
+  });
+
+  it('shares a JSON array containing only the user-facing password fields', async () => {
+    await exportPasswordList([{
+      id: 'entry-id',
+      type: 'login',
+      name: 'Example',
+      username: 'alice',
+      password: 'secret',
+      url: 'https://example.com',
+      notes: 'Private note',
+      favorite: true,
+      categoryId: 'category-id',
+      createdAt: 1,
+      updatedAt: 2,
+    }]);
+
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(
+      expect.stringMatching(/^file:\/\/\/cache\/vaultly-passwords-.*\.json$/),
+      expect.objectContaining({ mimeType: 'application/json' }),
+    );
+    expect(mockSharedContents).toBeDefined();
+    expect(JSON.parse(new TextDecoder().decode(mockSharedContents))).toEqual([{
+      name: 'Example',
+      username: 'alice',
+      password: 'secret',
+      url: 'https://example.com',
+      notes: 'Private note',
+    }]);
   });
 });
