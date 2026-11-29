@@ -12,6 +12,8 @@ Opcja **Ustawienia → Kopia zapasowa** tworzy plik `.vaultly` i udostępnia go 
 
 Ustawienia pozwalają również wyeksportować listę haseł do pliku JSON. Zawiera on nazwy, loginy, hasła, adresy URL i notatki w postaci jawnej, bez szyfrowania. Należy chronić taki plik przed dostępem innych osób i usunąć go po użyciu.
 
+Plik w tym samym formacie można zaimportować z ustawień. Wpisy o tej samej nazwie są porównywane także po loginie, haśle, adresie URL i notatkach: identyczne są pomijane, a różniące się są dodawane jako nowe wpisy.
+
 Podczas pierwszej konfiguracji można wybrać **Przywróć kopię zapasową**, wskazać plik `.vaultly` i podać hasło główne. Aplikacja weryfikuje kopię i hasło przed zapisaniem jej do lokalnej bazy. Import jest dostępny wyłącznie, gdy lokalny sejf nie istnieje. Starsze pliki `.db` nie zawierają parametrów KDF i nie są przenośne; należy utworzyć nową kopię `.vaultly`.
 
 Starsza, niezaszyfrowana baza SQLite nie jest automatycznie konwertowana. Próba odblokowania jej zostanie zablokowana z komunikatem, a plik pozostanie niezmieniony. `PRAGMA rekey` nie służy do szyfrowania zwykłej bazy SQLite; bezpieczna migracja wymagałaby utworzenia i zweryfikowania nowego pliku SQLCipher przed przełączeniem aplikacji.

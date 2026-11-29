@@ -1,4 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { File } from 'expo-file-system';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
@@ -6,6 +7,7 @@ import { Card, Screen, VaultlyButton } from '@/components/ui';
 import { SQLiteUserSettingsRepository } from '@/database/repositories/SQLiteUserSettingsRepository';
 import { createAppDataResetService, createBiometricVaultService, createVaultService, databaseCipherService, vaultSession } from '@/services/container';
 import { exportDatabaseCopy, exportPasswordList } from '@/services/DatabaseExportService';
+import { importPasswordList } from '@/services/PasswordListImportService';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useAuthStore } from '@/store/authStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -55,6 +57,7 @@ export default function SettingsScreen() {
   const [resetting, setResetting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportingPasswords, setExportingPasswords] = useState(false);
+  const [importingPasswords, setImportingPasswords] = useState(false);
   const [autoLockSaving, setAutoLockSaving] = useState(false);
   const [otherSettingsSaving, setOtherSettingsSaving] = useState(false);
   const [biometricsEnabled, setBiometricsEnabled] = useState(false);
@@ -219,6 +222,7 @@ export default function SettingsScreen() {
       }
       const entries = await createVaultService(db).getAll();
       await exportPasswordList(entries);
+      Alert.alert('Eksport zakończony', 'Hasła zostały pomyślnie wyeksportowane.');
     } catch (error) {
       Alert.alert(
         'Nie udało się wyeksportować listy haseł',
@@ -238,6 +242,32 @@ export default function SettingsScreen() {
         { text: 'Eksportuj JSON', style: 'destructive', onPress: () => { void exportPasswordsAsJson(); } },
       ],
     );
+  };
+
+  const importPasswordsFromJson = async () => {
+    setImportingPasswords(true);
+    try {
+      if (!vaultSession.isOpen()) {
+        throw new Error('Odblokuj sejf przed importem listy haseł.');
+      }
+      const selection = await File.pickFileAsync({ mimeTypes: 'application/json' });
+      if (selection.canceled) return;
+      const result = await importPasswordList(
+        await selection.result.text(),
+        createVaultService(db),
+      );
+      Alert.alert(
+        'Import zakończony',
+        `Dodano ${result.imported} wpisów. Pominięto ${result.skipped} identycznych wpisów.`,
+      );
+    } catch (error) {
+      Alert.alert(
+        'Nie udało się zaimportować listy haseł',
+        error instanceof Error ? error.message : 'Wystąpił nieznany błąd podczas importu.',
+      );
+    } finally {
+      setImportingPasswords(false);
+    }
   };
 
   const logout = () => {
@@ -326,7 +356,7 @@ export default function SettingsScreen() {
       </Card>
     </View>
     <View style={{ gap: spacing.sm }}>
-      <Text style={[typography.label, { color: colors.textPrimary }]}>Kopia zapasowa</Text>
+      <Text style={[typography.label, { color: colors.textPrimary }]}>Import i eksport</Text>
       <Card>
         <Text style={[typography.body, { color: colors.textSecondary, marginBottom: spacing.md }]}>
           Tworzy przenośną, zaszyfrowaną kopię sejfu, którą można przywrócić podczas inicjalizacji aplikacji.
@@ -335,7 +365,7 @@ export default function SettingsScreen() {
           label="Eksportuj bazę danych"
           variant="secondary"
           loading={exporting}
-          disabled={resetting || exportingPasswords}
+          disabled={resetting || exportingPasswords || importingPasswords}
           onPress={confirmDatabaseExport}
         />
         <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.md }]}>
@@ -345,14 +375,24 @@ export default function SettingsScreen() {
           label="Eksportuj listę haseł (JSON)"
           variant="secondary"
           loading={exportingPasswords}
-          disabled={resetting || exporting}
+          disabled={resetting || exporting || importingPasswords}
           onPress={confirmPasswordListExport}
+        />
+        <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.md }]}>
+          Import przyjmuje plik JSON w formacie eksportu Vaultly. Identyczne wpisy są pomijane, a różniące się dane dodawane jako nowe wpisy.
+        </Text>
+        <VaultlyButton
+          label="Importuj listę haseł (JSON)"
+          variant="secondary"
+          loading={importingPasswords}
+          disabled={resetting || exporting || exportingPasswords}
+          onPress={() => { void importPasswordsFromJson(); }}
         />
       </Card>
     </View>
     <View style={{ gap: spacing.sm }}>
-      <VaultlyButton label="Wyloguj się" variant="secondary" disabled={resetting || exporting || exportingPasswords} onPress={confirmLogout} />
-      <VaultlyButton label="Usuń dane aplikacji" loading={resetting} disabled={resetting || exporting || exportingPasswords} style={{ backgroundColor: colors.danger }} onPress={confirmApplicationReset} />
+      <VaultlyButton label="Wyloguj się" variant="secondary" disabled={resetting || exporting || exportingPasswords || importingPasswords} onPress={confirmLogout} />
+      <VaultlyButton label="Usuń dane aplikacji" loading={resetting} disabled={resetting || exporting || exportingPasswords || importingPasswords} style={{ backgroundColor: colors.danger }} onPress={confirmApplicationReset} />
     </View>
   </Screen>;
 }
