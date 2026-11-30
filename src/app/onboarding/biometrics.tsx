@@ -26,6 +26,7 @@ export default function BiometricsScreen() {
         await biometricService.disable();
         throw reason;
       }
+      router.dismissAll();
       router.replace('/onboarding/complete');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Biometria jest niedostępna lub została anulowana.');

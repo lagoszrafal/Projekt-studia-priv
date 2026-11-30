@@ -60,11 +60,11 @@ describe('BiometricVaultService', () => {
     const enrollment = new BiometricVaultService(biometrics(true), storage, originalSession, crypto, databaseCipher);
 
     await enrollment.enable(db);
-    expect(storage.authenticatedWrites).toBe(2);
+    expect(storage.authenticatedWrites).toBe(1);
 
     originalSession.lock();
     await expect(enrollment.unlock(db)).resolves.toBe(true);
-    expect(storage.authenticatedReads).toBe(2);
+    expect(storage.authenticatedReads).toBe(1);
     expect(originalSession.requireKey().bytes).toEqual(new Uint8Array(32).fill(7));
   });
 

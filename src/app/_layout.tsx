@@ -1,24 +1,35 @@
 import { Stack } from 'expo-router';
 import { SQLiteProvider } from 'expo-sqlite';
+import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { DATABASE_NAME } from '@/database/schema';
-import { initializeDatabaseCipher } from '@/services/container';
-import { ThemeProvider } from '@/theme/theme';
+import { initializeDatabaseCipher, preAuthThemeService } from '@/services/container';
+import { ThemeProvider, type ThemePreference } from '@/theme/theme';
 import { useSettingsStore } from '@/store/settingsStore';
-import { useAuthStore } from '@/store/authStore';
 import { AutoLockController } from '@/security/AutoLockController';
 import { ScreenSecurityGate } from '@/security/ScreenSecurityGate';
 import { UserSettingsBootstrap } from '@/security/UserSettingsBootstrap';
 
 export default function RootLayout() {
-  const preference = useSettingsStore((state) => state.theme);
-  const authStatus = useAuthStore((state) => state.status);
-  const databaseProviderKey = authStatus === 'LOCKED' || authStatus === 'FIRST_LAUNCH'
-    ? 'locked-database'
-    : 'active-database';
+  const [preference, setPreference] = useState<ThemePreference>('system');
+  useEffect(() => {
+    const unsubscribe = useSettingsStore.subscribe((state) => {
+      setPreference(state.theme);
+    });
+    let active = true;
+    void preAuthThemeService.get().then((theme) => {
+      if (active) useSettingsStore.getState().setTheme(theme);
+    }).catch(() => {
+      if (active) useSettingsStore.getState().setTheme('system');
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
   return <ThemeProvider preference={preference}>
     <ScreenSecurityGate>
-      <SQLiteProvider key={databaseProviderKey} databaseName={DATABASE_NAME} onInit={initializeDatabaseCipher}>
+      <SQLiteProvider databaseName={DATABASE_NAME} onInit={initializeDatabaseCipher}>
         <UserSettingsBootstrap>
           <>
             <StatusBar style="auto" />

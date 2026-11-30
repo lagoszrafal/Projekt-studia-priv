@@ -7,7 +7,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useTheme } from '@/theme/theme';
 import type { AutoLockSeconds, ClipboardClearSeconds } from '@/types/Settings';
 import type { ThemePreference } from '@/theme/theme';
-import { databaseCipherService } from '@/services/container';
+import { databaseCipherService, preAuthThemeService } from '@/services/container';
 import { useAuthStore } from '@/store/authStore';
 
 const DEFAULT_AUTO_LOCK_SECONDS: AutoLockSeconds = 30;
@@ -30,7 +30,15 @@ export function UserSettingsBootstrap({ children }: PropsWithChildren) {
     if (!databaseCipherService.isKeyed(db)) {
       void Promise.resolve().then(() => {
         if (!active) return;
-        setTheme(DEFAULT_THEME);
+        preAuthThemeService.get()
+          .then((theme) => {
+            if (!active) return;
+            setTheme(theme);
+          })
+          .catch(() => {
+            if (!active) return;
+            setTheme(DEFAULT_THEME);
+          });
         setAutoLockSeconds(DEFAULT_AUTO_LOCK_SECONDS);
         setClipboardClearSeconds(DEFAULT_CLIPBOARD_CLEAR_SECONDS);
         setError(null);
@@ -58,6 +66,7 @@ export function UserSettingsBootstrap({ children }: PropsWithChildren) {
         }
         if (!active) return;
         setTheme(theme);
+        void preAuthThemeService.set(theme).catch(() => undefined);
         setAutoLockSeconds(seconds);
         setClipboardClearSeconds(clipboardSeconds);
         setError(null);
@@ -67,6 +76,7 @@ export function UserSettingsBootstrap({ children }: PropsWithChildren) {
         if (!active) return;
         if (reason instanceof Error && /no such table:\s*settings/i.test(reason.message)) {
           setTheme(DEFAULT_THEME);
+          void preAuthThemeService.set(DEFAULT_THEME).catch(() => undefined);
           setAutoLockSeconds(DEFAULT_AUTO_LOCK_SECONDS);
           setClipboardClearSeconds(DEFAULT_CLIPBOARD_CLEAR_SECONDS);
           setError(null);

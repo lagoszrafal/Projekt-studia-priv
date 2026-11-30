@@ -23,6 +23,7 @@ export default function CreateMasterPasswordScreen() {
     setServiceError(null);
     try {
       await createAuthService(db).createVault(password);
+      router.dismissAll();
       router.replace('/onboarding/biometrics');
     } catch (error) {
       const details = getErrorDetails(error);

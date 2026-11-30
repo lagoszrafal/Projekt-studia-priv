@@ -80,6 +80,32 @@ function createStorage(initial?: string) {
 }
 
 describe('DatabaseCipherService', () => {
+  it('opens the same database again after application lock', async () => {
+    mockDatabaseFileSize = 4096;
+    const state = {
+      version: 2,
+      status: 'ready',
+      kdf,
+      vaultExists: true,
+    };
+    const { storage } = createStorage(JSON.stringify(state));
+    const { db, calls } = createDb();
+    const service = new DatabaseCipherService(storage);
+
+    await service.initialize(db);
+    expect(service.isKeyed(db)).toBe(false);
+
+    await service.openWithKey(db, { bytes: new Uint8Array(32).fill(0xab) });
+    expect(service.isKeyed(db)).toBe(true);
+    expect(calls).toContain(`PRAGMA key = "x'${'ab'.repeat(32)}'";`);
+
+    service.lockDatabase(db);
+    expect(service.isKeyed(db)).toBe(false);
+
+    await service.openWithKey(db, { bytes: new Uint8Array(32).fill(0xab) });
+    expect(service.isKeyed(db)).toBe(true);
+  });
+
   it('sets the stored key before checking and migrating an encrypted database', async () => {
     const state = {
       version: 1,

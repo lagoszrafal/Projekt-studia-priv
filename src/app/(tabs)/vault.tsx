@@ -4,7 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { ScrollView, Text, View } from 'react-native';
 import { BrandMark, EmptyState, Screen, VaultlyButton, VaultlyInput } from '@/components/ui';
 import { CredentialRow } from '@/components/vault/CredentialRow';
-import { createVaultService } from '@/services/container';
+import { createVaultService, databaseCipherService, vaultSession } from '@/services/container';
 import { useVaultStore } from '@/store/vaultStore';
 import { useTheme } from '@/theme/theme';
 
@@ -17,7 +17,17 @@ export default function VaultScreen() {
   const { colors, spacing, typography } = useTheme();
   useFocusEffect(useCallback(() => {
     let active = true;
-    createVaultService(db).getAll().then((items) => { if (active) { setEntries(items); setError(null); } }).catch(() => { if (active) setError('Nie udało się odczytać sejfu.'); });
+    if (!databaseCipherService.isKeyed(db) || !vaultSession.isOpen()) {
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        setError(null);
+        setEntries([]);
+      });
+      return () => { active = false; };
+    }
+    createVaultService(db).getAll()
+      .then((items) => { if (active) { setEntries(items); setError(null); } })
+      .catch(() => { if (active) setError('Nie udało się odczytać sejfu.'); });
     return () => { active = false; };
   }, [db, setEntries]));
   const normalized = query.trim().toLocaleLowerCase('pl-PL');

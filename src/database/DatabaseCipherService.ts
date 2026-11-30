@@ -120,10 +120,23 @@ export class DatabaseCipherService {
     return this.keyedDatabases.has(db);
   }
 
+  async reapplyActiveKey(db: SQLiteDatabase): Promise<void> {
+    if (!this.keyedDatabases.has(db)) {
+      throw new LegacyDatabaseUnsupportedError();
+    }
+    await this.verifyKey(db);
+  }
+
   lockDatabase(db: SQLiteDatabase): void {
     this.activeKeys.delete(db);
     this.keyedDatabases.delete(db);
     this.lockedDatabases.add(db);
+  }
+
+  assertDatabaseUnlocked(db: SQLiteDatabase): void {
+    if (!this.keyedDatabases.has(db)) {
+      throw new LegacyDatabaseUnsupportedError();
+    }
   }
 
   async hasStoredVaultState(): Promise<boolean> {

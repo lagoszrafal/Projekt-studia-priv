@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { Card, Screen, VaultlyButton } from '@/components/ui';
 import { SQLiteUserSettingsRepository } from '@/database/repositories/SQLiteUserSettingsRepository';
-import { createAppDataResetService, createBiometricVaultService, createVaultService, databaseCipherService, vaultSession } from '@/services/container';
+import { createAppDataResetService, createBiometricVaultService, createVaultService, databaseCipherService, preAuthThemeService, vaultSession } from '@/services/container';
 import { exportDatabaseCopy, exportPasswordList } from '@/services/DatabaseExportService';
 import { importPasswordList } from '@/services/PasswordListImportService';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -96,6 +96,7 @@ export default function SettingsScreen() {
     setOtherSettingsSaving(true);
     try {
       await new SQLiteUserSettingsRepository(db).setTheme(theme);
+      await preAuthThemeService.set(theme);
       setTheme(theme);
     } catch (error) {
       Alert.alert(
@@ -125,6 +126,15 @@ export default function SettingsScreen() {
 
   useEffect(() => {
     let active = true;
+    if (!databaseCipherService.isKeyed(db) || !vaultSession.isOpen()) {
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        setBiometricsEnabled(false);
+        setBiometricsAvailable(false);
+        setBiometricsLoading(false);
+      });
+      return () => { active = false; };
+    }
     const biometricService = createBiometricVaultService();
     const userSettings = new SQLiteUserSettingsRepository(db);
     Promise.all([
@@ -291,6 +301,7 @@ export default function SettingsScreen() {
       await createAppDataResetService(db).reset();
       clearSensitiveState();
       resetSettings();
+      await preAuthThemeService.set('system').catch(() => undefined);
       resetForOnboarding();
       router.replace('/onboarding');
     } catch {

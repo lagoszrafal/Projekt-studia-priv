@@ -8,6 +8,7 @@ import { ExpoBiometricsService } from '@/security/BiometricsService';
 import { BiometricVaultService } from '@/security/BiometricVaultService';
 import { ExpoSecureStorageService } from '@/security/SecureStorageService';
 import { DatabaseCipherService } from '@/database/DatabaseCipherService';
+import { PreAuthThemeService } from '@/security/PreAuthThemeService';
 import { AuthService } from './AuthService';
 import { AppDataResetService } from './AppDataResetService';
 import { VaultService } from './VaultService';
@@ -16,6 +17,7 @@ const cryptoProvider = new ExpoCryptoProvider();
 const secureRandom = new ExpoSecureRandom();
 const secureStorage = new ExpoSecureStorageService();
 export const databaseCipherService = new DatabaseCipherService(secureStorage);
+export const preAuthThemeService = new PreAuthThemeService(secureStorage);
 export const vaultSession = new VaultSession(cryptoProvider);
 
 export function initializeDatabaseCipher(db: SQLiteDatabase): Promise<void> {
@@ -34,7 +36,12 @@ export function createAuthService(db: SQLiteDatabase): AuthService {
 }
 
 export function createVaultService(db: SQLiteDatabase): VaultService {
-  return new VaultService(new SQLiteVaultRepository(db), cryptoProvider, vaultSession);
+  return new VaultService(
+    new SQLiteVaultRepository(db),
+    cryptoProvider,
+    vaultSession,
+    () => databaseCipherService.reapplyActiveKey(db),
+  );
 }
 
 export function createBiometricVaultService(): BiometricVaultService {

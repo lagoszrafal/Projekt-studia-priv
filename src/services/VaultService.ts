@@ -16,19 +16,23 @@ export class VaultService {
     private readonly repository: VaultRepository,
     private readonly crypto: CryptoProvider,
     private readonly session: VaultSession,
+    private readonly ensureDatabaseKey: (() => Promise<void>) | null = null,
   ) {}
 
   async getAll(): Promise<VaultEntry[]> {
+    await this.ensureDatabaseKey?.();
     const records = await this.repository.getAll();
     return Promise.all(records.map((record) => this.decryptRecord(record)));
   }
 
   async getById(id: string): Promise<VaultEntry | null> {
+    await this.ensureDatabaseKey?.();
     const record = await this.repository.getById(id);
     return record ? this.decryptRecord(record) : null;
   }
 
   async create(input: NewLoginEntry): Promise<VaultEntry> {
+    await this.ensureDatabaseKey?.();
     const now = Date.now();
     const entry: VaultEntry = {
       id: randomUUID(),
@@ -50,6 +54,7 @@ export class VaultService {
   }
 
   async update(entry: VaultEntry): Promise<VaultEntry> {
+    await this.ensureDatabaseKey?.();
     const current = await this.repository.getById(entry.id);
     if (!current) throw new Error('Nie znaleziono wpisu.');
     const updated = { ...entry, createdAt: current.createdAt, updatedAt: Date.now() };
@@ -64,8 +69,9 @@ export class VaultService {
     return updated;
   }
 
-  delete(id: string): Promise<void> {
-    return this.repository.delete(id);
+  async delete(id: string): Promise<void> {
+    await this.ensureDatabaseKey?.();
+    await this.repository.delete(id);
   }
 
   private async decryptRecord(record: EncryptedVaultRecord): Promise<VaultEntry> {

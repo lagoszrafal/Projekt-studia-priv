@@ -46,15 +46,14 @@ export class BiometricVaultService {
     try {
       const sealed = await this.crypto.encrypt(payload, wrapper, BIOMETRIC_PAYLOAD_AAD);
       await this.storage.set(
-        BIOMETRIC_WRAPPER_KEY,
-        bytesToHex(wrapper.bytes),
-        true,
-      );
-      await this.storage.set(
         BIOMETRIC_PAYLOAD,
-        JSON.stringify(sealed),
+        JSON.stringify({
+          wrapper: bytesToHex(wrapper.bytes),
+          sealed,
+        }),
         true,
       );
+      await this.storage.remove(BIOMETRIC_WRAPPER_KEY);
       await this.storage.remove(BIOMETRIC_VAULT_KEY);
       await this.storage.set(BIOMETRIC_ENABLED_KEY, 'true');
     } catch (error) {
@@ -72,11 +71,33 @@ export class BiometricVaultService {
     if (!this.crypto || !this.databaseCipher) throw new VaultCorruptedError();
 
     try {
-      const wrapperHex = await this.storage.get(BIOMETRIC_WRAPPER_KEY, true);
-      const sealedJson = await this.storage.get(BIOMETRIC_PAYLOAD, true);
-      if (!wrapperHex || !sealedJson || !db) {
+      const storedJson = await this.storage.get(BIOMETRIC_PAYLOAD, true);
+      if (!storedJson || !db) {
         await this.disable();
         return false;
+      }
+
+      let wrapperHex: string;
+      let sealed: EncryptedPayload;
+      let legacyPayload = false;
+      try {
+        const stored = JSON.parse(storedJson) as {
+          wrapper?: unknown;
+          sealed?: unknown;
+        };
+        if (typeof stored.wrapper === 'string' && stored.sealed) {
+          wrapperHex = stored.wrapper;
+          sealed = stored.sealed as EncryptedPayload;
+        } else {
+          legacyPayload = true;
+          const legacyWrapperHex = await this.storage.get(BIOMETRIC_WRAPPER_KEY, true);
+          if (!legacyWrapperHex) throw new VaultCorruptedError();
+          wrapperHex = legacyWrapperHex;
+          sealed = stored as unknown as EncryptedPayload;
+        }
+      } catch {
+        await this.disable();
+        throw new VaultCorruptedError();
       }
 
       let wrapper: { bytes: Uint8Array };
@@ -90,7 +111,6 @@ export class BiometricVaultService {
 
       let payloadBytes: Uint8Array;
       try {
-        const sealed = JSON.parse(sealedJson) as EncryptedPayload;
         payloadBytes = await this.crypto.decrypt(sealed, wrapper, BIOMETRIC_PAYLOAD_AAD);
       } catch {
         await this.disable();
@@ -113,6 +133,14 @@ export class BiometricVaultService {
         if (!/^[0-9a-f]{64}$/i.test(payload.sqlKey)) {
           vaultKeyBytes.fill(0);
           throw new VaultCorruptedError();
+        }
+        if (legacyPayload) {
+          await this.storage.set(
+            BIOMETRIC_PAYLOAD,
+            JSON.stringify({ wrapper: wrapperHex, sealed }),
+            false,
+          );
+          await this.storage.remove(BIOMETRIC_WRAPPER_KEY);
         }
         await this.databaseCipher.openWithKeyHex(db, payload.sqlKey);
         this.session.open({ bytes: vaultKeyBytes });

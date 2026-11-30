@@ -6,7 +6,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Card, Screen, SecureInput, VaultlyButton } from '@/components/ui';
 import { SQLiteUserSettingsRepository } from '@/database/repositories/SQLiteUserSettingsRepository';
 import { useTheme } from '@/theme/theme';
-import { createAuthService, createBiometricVaultService } from '@/services/container';
+import { createAuthService, createBiometricVaultService, preAuthThemeService } from '@/services/container';
 import { importDatabaseCopy } from '@/services/DatabaseImportService';
 import { useAuthStore } from '@/store/authStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -61,9 +61,11 @@ export default function ImportBackupScreen() {
         const theme = savedTheme ?? DEFAULT_THEME;
         if (savedTheme === null) await userSettings.setTheme(theme);
         setTheme(theme);
+        await preAuthThemeService.set(theme);
       } catch (reason) {
         settingsRestoreWarnings.push(`Motyw: ${reason instanceof Error ? reason.message : 'nieznany błąd.'}`);
         setTheme(DEFAULT_THEME);
+        await preAuthThemeService.set(DEFAULT_THEME);
       }
 
       try {
@@ -127,9 +129,13 @@ export default function ImportBackupScreen() {
         Alert.alert(
           'Sejf przywrócono z problemami ustawień',
           restoreWarnings.join('\n'),
-          [{ text: 'OK', onPress: () => router.replace('/(tabs)/vault') }],
+          [{ text: 'OK', onPress: () => {
+            router.dismissAll();
+            router.replace('/(tabs)/vault');
+          } }],
         );
       } else {
+        router.dismissAll();
         router.replace('/(tabs)/vault');
       }
     } catch (reason) {
