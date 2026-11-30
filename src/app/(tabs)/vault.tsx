@@ -85,7 +85,23 @@ export default function VaultScreen() {
     <VaultlyInput label="Wyszukiwanie" placeholder="Przeszukaj sejf" value={query} onChangeText={setQuery} />
     {error ? <Text accessibilityRole="alert" style={[typography.caption, { color: colors.danger }]}>{error}</Text> : null}
     <ScrollView contentContainerStyle={{ gap: spacing.sm, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
-      {filtered.length ? filtered.map((entry) => <CredentialRow key={entry.id} entry={entry} onPress={() => router.push({ pathname: '/entry/[id]', params: { id: entry.id } })} onSwipe={(direction) => { void handleSwipe(entry, direction); }} />) : <View style={{ flex: 1, justifyContent: 'center' }}><EmptyState title={entries.length ? 'Brak wyników' : 'Sejf czeka na pierwszy wpis'} description={entries.length ? 'Spróbuj innej nazwy lub adresu.' : 'Dodaj dane logowania. Zostaną zaszyfrowane przed zapisem w SQLite.'} /></View>}
+      {filtered.length ? filtered.map((entry) => (
+        <CredentialRow
+          key={entry.id}
+          entry={entry}
+          leftAction={swipeActions.left}
+          rightAction={swipeActions.right}
+          onPress={() => router.push({ pathname: '/entry/[id]', params: { id: entry.id } })}
+          onSwipe={(direction) => { void handleSwipe(entry, direction); }}
+        />
+      )) : (
+        <View style={{ flex: 1, justifyContent: 'center' }}>
+          <EmptyState
+            title={entries.length ? 'Brak wyników' : 'Sejf czeka na pierwszy wpis'}
+            description={entries.length ? 'Spróbuj innej nazwy lub adresu.' : 'Dodaj dane logowania. Zostaną zaszyfrowane przed zapisem w SQLite.'}
+          />
+        </View>
+      )}
     </ScrollView>
     <View style={{ flexDirection: 'row', gap: spacing.sm }}>
       <VaultlyButton label="Generator haseł" variant="secondary" onPress={() => router.push('/(tabs)/generator')} style={{ flex: 1 }} />

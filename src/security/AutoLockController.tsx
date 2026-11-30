@@ -25,20 +25,38 @@ export function AutoLockController() {
       lock();
       router.replace('/unlock');
     };
+
     const subscription = AppState.addEventListener('change', (nextState) => {
       const wasActive = currentState.current === 'active';
       currentState.current = nextState;
+
       if (wasActive && nextState !== 'active') {
         backgroundedAt.current = Date.now();
-        if (status === 'UNLOCKED' && timeout === 0) lockNow();
+        if (status === 'UNLOCKED' && timeout === 0) {
+          lockNow();
+        }
         return;
       }
+
       if (nextState === 'active' && backgroundedAt.current !== null) {
-        if (status === 'UNLOCKED' && shouldAutoLock(backgroundedAt.current, Date.now(), timeout)) lockNow();
+        const shouldLock =
+          status === 'UNLOCKED' &&
+          shouldAutoLock(backgroundedAt.current, Date.now(), timeout);
         backgroundedAt.current = null;
+
+        if (shouldLock) {
+          lockNow();
+          return;
+        }
+
+        if (status === 'UNLOCKED' && vaultSession.isOpen() && databaseCipherService.isKeyed(db)) {
+          void databaseCipherService.reapplyActiveKey(db).catch(() => undefined);
+        }
       }
     });
+
     return () => subscription.remove();
   }, [clearSensitiveState, db, lock, status, timeout]);
+
   return null;
 }

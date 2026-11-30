@@ -88,6 +88,7 @@ export default function SettingsScreen() {
   const { colors, spacing, typography } = useTheme();
 
   const saveAutoLockPreference = async (seconds: AutoLockSeconds) => {
+    await ensureUnlockedDatabase();
     if (autoLockSaving || autoLockSeconds === seconds) return;
     setAutoLockSaving(true);
     try {
@@ -104,6 +105,7 @@ export default function SettingsScreen() {
   };
 
   const saveThemePreference = async (theme: ThemePreference) => {
+    await ensureUnlockedDatabase();
     if (otherSettingsSaving || selected === theme) return;
     setOtherSettingsSaving(true);
     try {
@@ -121,6 +123,7 @@ export default function SettingsScreen() {
   };
 
   const saveClipboardClearPreference = async (seconds: ClipboardClearSeconds) => {
+    await ensureUnlockedDatabase();
     if (otherSettingsSaving || clipboardClearSeconds === seconds) return;
     setOtherSettingsSaving(true);
     try {
@@ -137,6 +140,7 @@ export default function SettingsScreen() {
   };
 
   const saveSwipeAction = async (direction: SwipeDirection, action: SwipeAction) => {
+    await ensureUnlockedDatabase();
     if (otherSettingsSaving || swipeActions[direction] === action) return;
     setOtherSettingsSaving(true);
     try {
@@ -196,6 +200,7 @@ export default function SettingsScreen() {
   }, [db]);
 
   const setBiometricsEnabledPreference = async (enabled: boolean) => {
+    await ensureUnlockedDatabase();
     if (biometricsLoading || biometricsEnabled === enabled) return;
     setBiometricsLoading(true);
     const biometricService = createBiometricVaultService();
@@ -354,6 +359,13 @@ export default function SettingsScreen() {
         { text: 'Usuń wszystko', style: 'destructive', onPress: resetApplication },
       ],
     );
+  };
+
+  const ensureUnlockedDatabase = async () => {
+    if (!vaultSession.isOpen()) {
+      throw new Error('Sejf jest zablokowany. Odblokuj go ponownie.');
+    }
+    await databaseCipherService.reapplyActiveKey(db);
   };
 
   return <Screen scroll contentStyle={{ gap: spacing.xl }}>
