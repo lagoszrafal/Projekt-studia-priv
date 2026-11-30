@@ -11,7 +11,7 @@ import { importPasswordList } from '@/services/PasswordListImportService';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useAuthStore } from '@/store/authStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import type { AutoLockSeconds, ClipboardClearSeconds } from '@/store/settingsStore';
+import type { AutoLockSeconds, ClipboardClearSeconds, SwipeAction, SwipeDirection } from '@/store/settingsStore';
 import { useVaultStore } from '@/store/vaultStore';
 import { useTheme, type ThemePreference } from '@/theme/theme';
 
@@ -32,6 +32,16 @@ const clipboardChoices: { value: ClipboardClearSeconds; label: string }[] = [
   { value: 60, label: 'Po 1 minucie' },
   { value: 90, label: 'Po 1,5 minucie' },
   { value: null, label: 'Nie czyścić automatycznie' },
+];
+const swipeActionChoices: { value: SwipeAction; label: string }[] = [
+  { value: 'delete', label: 'Usuń (po potwierdzeniu)' },
+  { value: 'edit', label: 'Edytuj' },
+  { value: 'copy', label: 'Skopiuj hasło do schowka' },
+  { value: 'favorite', label: 'Zmień oznaczenie jako ulubione' },
+];
+const swipeDirections: { value: SwipeDirection; label: string }[] = [
+  { value: 'left', label: 'Przesunięcie w lewo' },
+  { value: 'right', label: 'Przesunięcie w prawo' },
 ];
 
 function RadioChoice({ checked, label, onPress, disabled = false }: { checked: boolean; label: string; onPress: () => void; disabled?: boolean }) {
@@ -69,6 +79,8 @@ export default function SettingsScreen() {
   const setAutoLockSeconds = useSettingsStore((state) => state.setAutoLockSeconds);
   const clipboardClearSeconds = useSettingsStore((state) => state.clipboardClearSeconds);
   const setClipboardClearSeconds = useSettingsStore((state) => state.setClipboardClearSeconds);
+  const swipeActions = useSettingsStore((state) => state.swipeActions);
+  const setSwipeAction = useSettingsStore((state) => state.setSwipeAction);
   const resetSettings = useSettingsStore((state) => state.resetToDefaults);
   const lock = useAuthStore((state) => state.lock);
   const resetForOnboarding = useAuthStore((state) => state.resetForOnboarding);
@@ -117,6 +129,22 @@ export default function SettingsScreen() {
     } catch (error) {
       Alert.alert(
         'Nie można zapisać ustawienia schowka',
+        error instanceof Error ? error.message : 'Wystąpił nieznany błąd.',
+      );
+    } finally {
+      setOtherSettingsSaving(false);
+    }
+  };
+
+  const saveSwipeAction = async (direction: SwipeDirection, action: SwipeAction) => {
+    if (otherSettingsSaving || swipeActions[direction] === action) return;
+    setOtherSettingsSaving(true);
+    try {
+      await new SQLiteUserSettingsRepository(db).setSwipeAction(direction, action);
+      setSwipeAction(direction, action);
+    } catch (error) {
+      Alert.alert(
+        'Nie można zapisać działania przesunięcia',
         error instanceof Error ? error.message : 'Wystąpił nieznany błąd.',
       );
     } finally {
@@ -343,6 +371,24 @@ export default function SettingsScreen() {
       <Card>{clipboardChoices.map((choice) => <RadioChoice key={String(choice.value ?? 'never')} checked={clipboardClearSeconds === choice.value} label={choice.label} disabled={otherSettingsSaving} onPress={() => { void saveClipboardClearPreference(choice.value); }} />)}</Card>
     </View>
     <View style={{ gap: spacing.sm }}>
+      <Text style={[typography.label, { color: colors.textPrimary }]}>Działanie przesunięcia wpisu</Text>
+      <Card>
+        <Text style={[typography.body, { color: colors.textSecondary, marginBottom: spacing.sm }]}>
+          Przesuń wpis na liście w wybranym kierunku, aby wykonać przypisaną akcję.
+        </Text>
+        {swipeDirections.map((direction) => <View key={direction.value} style={{ marginTop: spacing.sm }}>
+          <Text style={[typography.label, { color: colors.textPrimary }]}>{direction.label}</Text>
+          {swipeActionChoices.map((choice) => <RadioChoice
+            key={choice.value}
+            checked={swipeActions[direction.value] === choice.value}
+            label={choice.label}
+            disabled={otherSettingsSaving}
+            onPress={() => { void saveSwipeAction(direction.value, choice.value); }}
+          />)}
+        </View>)}
+      </Card>
+    </View>
+    <View style={{ gap: spacing.sm }}>
       <Text style={[typography.label, { color: colors.textPrimary }]}>Biometria</Text>
       <Card>
         <Text style={[typography.body, { color: colors.textSecondary, marginBottom: spacing.sm }]}>
@@ -371,7 +417,7 @@ export default function SettingsScreen() {
       <Text style={[typography.label, { color: colors.textPrimary }]}>Import i eksport</Text>
       <Card>
         <Text style={[typography.body, { color: colors.textSecondary, marginBottom: spacing.md }]}>
-          Tworzy przenośną, zaszyfrowaną kopię sejfu, którą można przywrócić podczas inicjalizacji aplikacji.
+          Tworzy przenośną, zaszyfrowaną kopię sejfu, którą można przywrócić podczas inicjalizacji aplikacji za pomocą hasła głównego.
         </Text>
         <VaultlyButton
           label="Eksportuj bazę danych"
@@ -391,7 +437,6 @@ export default function SettingsScreen() {
           onPress={confirmPasswordListExport}
         />
         <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.md }]}>
-          Import przyjmuje plik JSON w formacie eksportu Vaultly. Identyczne wpisy są pomijane, a różniące się dane dodawane jako nowe wpisy.
         </Text>
         <VaultlyButton
           label="Importuj listę haseł (JSON)"

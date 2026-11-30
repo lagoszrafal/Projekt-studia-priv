@@ -1,14 +1,17 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import type { AutoLockSeconds, ClipboardClearSeconds } from '@/types/Settings';
+import type { AutoLockSeconds, ClipboardClearSeconds, SwipeAction, SwipeActions, SwipeDirection } from '@/types/Settings';
 import type { ThemePreference } from '@/theme/theme';
 
 const BIOMETRICS_ENABLED_KEY = 'biometrics_enabled';
 const AUTO_LOCK_SECONDS_KEY = 'auto_lock_seconds';
 const CLIPBOARD_CLEAR_SECONDS_KEY = 'clipboard_clear_seconds';
 const THEME_KEY = 'theme';
+const SWIPE_LEFT_ACTION_KEY = 'swipe_left_action';
+const SWIPE_RIGHT_ACTION_KEY = 'swipe_right_action';
 const AUTO_LOCK_SECONDS_VALUES: readonly AutoLockSeconds[] = [0, 30, 60, 300, 900];
 const CLIPBOARD_CLEAR_SECONDS_VALUES: readonly Exclude<ClipboardClearSeconds, null>[] = [30, 60, 90];
 const THEME_VALUES: readonly ThemePreference[] = ['system', 'light', 'dark'];
+const SWIPE_ACTION_VALUES: readonly SwipeAction[] = ['delete', 'edit', 'copy', 'favorite'];
 
 export class SQLiteUserSettingsRepository {
   constructor(private readonly db: SQLiteDatabase) {}
@@ -105,6 +108,59 @@ export class SQLiteUserSettingsRepository {
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
       THEME_KEY,
       theme,
+      Date.now(),
+    );
+  }
+
+  async getSwipeActions(): Promise<{ left: SwipeAction | null; right: SwipeAction | null }> {
+    const [leftRow, rightRow] = await Promise.all([
+      this.db.getFirstAsync<{ value: string }>(
+        'SELECT value FROM settings WHERE key = ?',
+        SWIPE_LEFT_ACTION_KEY,
+      ),
+      this.db.getFirstAsync<{ value: string }>(
+        'SELECT value FROM settings WHERE key = ?',
+        SWIPE_RIGHT_ACTION_KEY,
+      ),
+    ]);
+    return {
+      left: this.parseSwipeAction(leftRow?.value, 'left'),
+      right: this.parseSwipeAction(rightRow?.value, 'right'),
+    };
+  }
+
+  async setSwipeActions(actions: SwipeActions): Promise<void> {
+    this.validateSwipeAction(actions.left);
+    this.validateSwipeAction(actions.right);
+    await this.db.withTransactionAsync(async () => {
+      await this.setValue(SWIPE_LEFT_ACTION_KEY, actions.left);
+      await this.setValue(SWIPE_RIGHT_ACTION_KEY, actions.right);
+    });
+  }
+
+  async setSwipeAction(direction: SwipeDirection, action: SwipeAction): Promise<void> {
+    this.validateSwipeAction(action);
+    await this.setValue(direction === 'left' ? SWIPE_LEFT_ACTION_KEY : SWIPE_RIGHT_ACTION_KEY, action);
+  }
+
+  private parseSwipeAction(value: string | undefined, direction: SwipeDirection): SwipeAction | null {
+    if (value === undefined) return null;
+    const action = SWIPE_ACTION_VALUES.find((allowed) => allowed === value);
+    if (!action) throw new Error(`Zapisana akcja przesunięcia w ${direction === 'left' ? 'lewo' : 'prawo'} jest nieprawidłowa.`);
+    return action;
+  }
+
+  private validateSwipeAction(action: SwipeAction): void {
+    if (!SWIPE_ACTION_VALUES.includes(action)) throw new Error('Nieprawidłowa akcja przesunięcia.');
+  }
+
+  private async setValue(key: string, value: string): Promise<void> {
+    await this.db.runAsync(
+      `INSERT INTO settings (key, value, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      key,
+      value,
       Date.now(),
     );
   }

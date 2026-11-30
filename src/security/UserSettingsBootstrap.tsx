@@ -5,7 +5,7 @@ import { Screen, VaultlyButton } from '@/components/ui';
 import { SQLiteUserSettingsRepository } from '@/database/repositories/SQLiteUserSettingsRepository';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTheme } from '@/theme/theme';
-import type { AutoLockSeconds, ClipboardClearSeconds } from '@/types/Settings';
+import { DEFAULT_SWIPE_ACTIONS, type AutoLockSeconds, type ClipboardClearSeconds } from '@/types/Settings';
 import type { ThemePreference } from '@/theme/theme';
 import { databaseCipherService, preAuthThemeService } from '@/services/container';
 import { useAuthStore } from '@/store/authStore';
@@ -19,6 +19,7 @@ export function UserSettingsBootstrap({ children }: PropsWithChildren) {
   const setTheme = useSettingsStore((state) => state.setTheme);
   const setAutoLockSeconds = useSettingsStore((state) => state.setAutoLockSeconds);
   const setClipboardClearSeconds = useSettingsStore((state) => state.setClipboardClearSeconds);
+  const setSwipeActions = useSettingsStore((state) => state.setSwipeActions);
   const [attempt, setAttempt] = useState(0);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +42,7 @@ export function UserSettingsBootstrap({ children }: PropsWithChildren) {
           });
         setAutoLockSeconds(DEFAULT_AUTO_LOCK_SECONDS);
         setClipboardClearSeconds(DEFAULT_CLIPBOARD_CLEAR_SECONDS);
+        setSwipeActions(DEFAULT_SWIPE_ACTIONS);
         setError(null);
         setReady(true);
       });
@@ -52,23 +54,32 @@ export function UserSettingsBootstrap({ children }: PropsWithChildren) {
       userSettings.getTheme(),
       userSettings.getAutoLockSeconds(),
       userSettings.getClipboardClearSeconds(),
+      userSettings.getSwipeActions(),
     ])
-      .then(async ([savedTheme, savedSeconds, savedClipboardSeconds]) => {
+      .then(async ([savedTheme, savedSeconds, savedClipboardSeconds, savedSwipeActions]) => {
         const theme = savedTheme ?? DEFAULT_THEME;
         const seconds = savedSeconds ?? DEFAULT_AUTO_LOCK_SECONDS;
         const clipboardSeconds = savedClipboardSeconds === undefined
           ? DEFAULT_CLIPBOARD_CLEAR_SECONDS
           : savedClipboardSeconds;
+        const swipeActions = {
+          left: savedSwipeActions.left ?? DEFAULT_SWIPE_ACTIONS.left,
+          right: savedSwipeActions.right ?? DEFAULT_SWIPE_ACTIONS.right,
+        };
         if (savedTheme === null) await userSettings.setTheme(theme);
         if (savedSeconds === null) await userSettings.setAutoLockSeconds(seconds);
         if (savedClipboardSeconds === undefined) {
           await userSettings.setClipboardClearSeconds(clipboardSeconds);
+        }
+        if (savedSwipeActions.left === null || savedSwipeActions.right === null) {
+          await userSettings.setSwipeActions(swipeActions);
         }
         if (!active) return;
         setTheme(theme);
         void preAuthThemeService.set(theme).catch(() => undefined);
         setAutoLockSeconds(seconds);
         setClipboardClearSeconds(clipboardSeconds);
+        setSwipeActions(swipeActions);
         setError(null);
         setReady(true);
       })
@@ -79,6 +90,7 @@ export function UserSettingsBootstrap({ children }: PropsWithChildren) {
           void preAuthThemeService.set(DEFAULT_THEME).catch(() => undefined);
           setAutoLockSeconds(DEFAULT_AUTO_LOCK_SECONDS);
           setClipboardClearSeconds(DEFAULT_CLIPBOARD_CLEAR_SECONDS);
+          setSwipeActions(DEFAULT_SWIPE_ACTIONS);
           setError(null);
           setReady(true);
           return;
@@ -87,7 +99,7 @@ export function UserSettingsBootstrap({ children }: PropsWithChildren) {
       });
 
     return () => { active = false; };
-  }, [attempt, authStatus, db, setAutoLockSeconds, setClipboardClearSeconds, setTheme]);
+  }, [attempt, authStatus, db, setAutoLockSeconds, setClipboardClearSeconds, setSwipeActions, setTheme]);
 
   if (ready) return children;
 

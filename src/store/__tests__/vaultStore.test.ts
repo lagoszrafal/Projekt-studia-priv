@@ -48,4 +48,13 @@ describe('vaultStore', () => {
 
     expect(useVaultStore.getState().entries).toEqual([entry]);
   });
+
+  it('usuwa wpis po identyfikatorze', () => {
+    const secondEntry = { ...entry, id: '00000000-0000-4000-8000-000000000002', name: 'Drugi wpis' };
+    useVaultStore.getState().setEntries([entry, secondEntry]);
+
+    useVaultStore.getState().removeEntry(entry.id);
+
+    expect(useVaultStore.getState().entries).toEqual([secondEntry]);
+  });
 });

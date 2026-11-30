@@ -114,4 +114,60 @@ describe('SQLiteUserSettingsRepository', () => {
     await expect(repository.getClipboardClearSeconds())
       .rejects.toThrow('Zapisany czas czyszczenia schowka jest nieprawidłowy.');
   });
+
+  it('reads and persists the configured actions for both swipe directions', async () => {
+    const db = {
+      getFirstAsync: jest.fn()
+        .mockResolvedValueOnce({ value: 'favorite' })
+        .mockResolvedValueOnce({ value: 'edit' }),
+      runAsync: jest.fn(async () => ({ changes: 1, lastInsertRowId: 1 })),
+    } as unknown as SQLiteDatabase;
+    const repository = new SQLiteUserSettingsRepository(db);
+
+    await expect(repository.getSwipeActions()).resolves.toEqual({ left: 'favorite', right: 'edit' });
+    await repository.setSwipeAction('left', 'copy');
+
+    expect(db.getFirstAsync).toHaveBeenNthCalledWith(
+      1,
+      'SELECT value FROM settings WHERE key = ?',
+      'swipe_left_action',
+    );
+    expect(db.getFirstAsync).toHaveBeenNthCalledWith(
+      2,
+      'SELECT value FROM settings WHERE key = ?',
+      'swipe_right_action',
+    );
+    expect(db.runAsync).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO settings (key, value, updated_at)'),
+      'swipe_left_action',
+      'copy',
+      expect.any(Number),
+    );
+  });
+
+  it('returns missing swipe preferences as null and persists both defaults atomically', async () => {
+    const db = {
+      getFirstAsync: jest.fn(async () => null),
+      runAsync: jest.fn(async () => ({ changes: 1, lastInsertRowId: 1 })),
+      withTransactionAsync: jest.fn(async (callback: () => Promise<void>) => callback()),
+    } as unknown as SQLiteDatabase;
+    const repository = new SQLiteUserSettingsRepository(db);
+
+    await expect(repository.getSwipeActions()).resolves.toEqual({ left: null, right: null });
+    await repository.setSwipeActions({ left: 'copy', right: 'delete' });
+
+    expect(db.withTransactionAsync).toHaveBeenCalledTimes(1);
+    expect(db.runAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects invalid saved swipe actions', async () => {
+    const db = {
+      getFirstAsync: jest.fn()
+        .mockResolvedValueOnce({ value: 'unknown' })
+        .mockResolvedValueOnce(null),
+    } as unknown as SQLiteDatabase;
+
+    await expect(new SQLiteUserSettingsRepository(db).getSwipeActions())
+      .rejects.toThrow('Zapisana akcja przesunięcia w lewo jest nieprawidłowa.');
+  });
 });

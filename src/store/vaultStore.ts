@@ -6,6 +6,7 @@ type VaultStore = {
   setEntries: (entries: VaultEntry[]) => void;
   addEntry: (entry: VaultEntry) => void;
   updateEntry: (entry: VaultEntry) => void;
+  removeEntry: (id: string) => void;
   clearSensitiveState: () => void;
 };
 
@@ -19,6 +20,9 @@ export const useVaultStore = create<VaultStore>((set) => ({
     entries: state.entries.some((item) => item.id === entry.id)
       ? state.entries.map((item) => item.id === entry.id ? entry : item)
       : [entry, ...state.entries],
+  })),
+  removeEntry: (id) => set((state) => ({
+    entries: state.entries.filter((item) => item.id !== id),
   })),
   clearSensitiveState: () => set({ entries: [] }),
 }));
