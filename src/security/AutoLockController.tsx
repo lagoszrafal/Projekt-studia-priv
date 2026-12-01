@@ -50,7 +50,7 @@ export function AutoLockController() {
         }
 
         if (status === 'UNLOCKED' && vaultSession.isOpen() && databaseCipherService.isKeyed(db)) {
-          void databaseCipherService.reapplyActiveKey(db).catch(() => undefined);
+          void databaseCipherService.reapplyActiveKey(db).catch(lockNow);
         }
       }
     });

@@ -1,7 +1,7 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { File } from 'expo-file-system';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { Card, Screen, VaultlyButton } from '@/components/ui';
 import { SQLiteUserSettingsRepository } from '@/database/repositories/SQLiteUserSettingsRepository';
@@ -87,11 +87,18 @@ export default function SettingsScreen() {
   const clearSensitiveState = useVaultStore((state) => state.clearSensitiveState);
   const { colors, spacing, typography } = useTheme();
 
+  const ensureUnlockedDatabase = useCallback(async () => {
+    if (!vaultSession.isOpen()) {
+      throw new Error('Sejf jest zablokowany. Odblokuj go ponownie.');
+    }
+    await databaseCipherService.reapplyActiveKey(db);
+  }, [db]);
+
   const saveAutoLockPreference = async (seconds: AutoLockSeconds) => {
-    await ensureUnlockedDatabase();
     if (autoLockSaving || autoLockSeconds === seconds) return;
     setAutoLockSaving(true);
     try {
+      await ensureUnlockedDatabase();
       await new SQLiteUserSettingsRepository(db).setAutoLockSeconds(seconds);
       setAutoLockSeconds(seconds);
     } catch (error) {
@@ -105,10 +112,10 @@ export default function SettingsScreen() {
   };
 
   const saveThemePreference = async (theme: ThemePreference) => {
-    await ensureUnlockedDatabase();
     if (otherSettingsSaving || selected === theme) return;
     setOtherSettingsSaving(true);
     try {
+      await ensureUnlockedDatabase();
       await new SQLiteUserSettingsRepository(db).setTheme(theme);
       await preAuthThemeService.set(theme);
       setTheme(theme);
@@ -123,10 +130,10 @@ export default function SettingsScreen() {
   };
 
   const saveClipboardClearPreference = async (seconds: ClipboardClearSeconds) => {
-    await ensureUnlockedDatabase();
     if (otherSettingsSaving || clipboardClearSeconds === seconds) return;
     setOtherSettingsSaving(true);
     try {
+      await ensureUnlockedDatabase();
       await new SQLiteUserSettingsRepository(db).setClipboardClearSeconds(seconds);
       setClipboardClearSeconds(seconds);
     } catch (error) {
@@ -140,10 +147,10 @@ export default function SettingsScreen() {
   };
 
   const saveSwipeAction = async (direction: SwipeDirection, action: SwipeAction) => {
-    await ensureUnlockedDatabase();
     if (otherSettingsSaving || swipeActions[direction] === action) return;
     setOtherSettingsSaving(true);
     try {
+      await ensureUnlockedDatabase();
       await new SQLiteUserSettingsRepository(db).setSwipeAction(direction, action);
       setSwipeAction(direction, action);
     } catch (error) {
@@ -169,11 +176,12 @@ export default function SettingsScreen() {
     }
     const biometricService = createBiometricVaultService();
     const userSettings = new SQLiteUserSettingsRepository(db);
-    Promise.all([
-      userSettings.getBiometricsEnabled(),
-      biometricService.isEnabled(),
-      biometricService.isAvailable(),
-    ])
+    ensureUnlockedDatabase()
+      .then(() => Promise.all([
+        userSettings.getBiometricsEnabled(),
+        biometricService.isEnabled(),
+        biometricService.isAvailable(),
+      ]))
       .then(async ([savedPreference, operationallyEnabled, available]) => {
         let enabled = savedPreference ?? operationallyEnabled;
         if (savedPreference === null) await userSettings.setBiometricsEnabled(enabled);
@@ -197,15 +205,15 @@ export default function SettingsScreen() {
         if (active) setBiometricsLoading(false);
       });
     return () => { active = false; };
-  }, [db]);
+  }, [db, ensureUnlockedDatabase]);
 
   const setBiometricsEnabledPreference = async (enabled: boolean) => {
-    await ensureUnlockedDatabase();
     if (biometricsLoading || biometricsEnabled === enabled) return;
     setBiometricsLoading(true);
     const biometricService = createBiometricVaultService();
     const userSettings = new SQLiteUserSettingsRepository(db);
     try {
+      await ensureUnlockedDatabase();
       if (enabled) {
         await biometricService.enable(db);
         try {
@@ -235,6 +243,7 @@ export default function SettingsScreen() {
       if (!vaultSession.isOpen()) {
         throw new Error('Odblokuj sejf przed eksportem kopii.');
       }
+      await ensureUnlockedDatabase();
       await exportDatabaseCopy(db, databaseCipherService);
     } catch (error) {
       Alert.alert(
@@ -331,6 +340,7 @@ export default function SettingsScreen() {
   const resetApplication = async () => {
     setResetting(true);
     try {
+      await ensureUnlockedDatabase();
       await createAppDataResetService(db).reset();
       clearSensitiveState();
       resetSettings();
@@ -359,13 +369,6 @@ export default function SettingsScreen() {
         { text: 'Usuń wszystko', style: 'destructive', onPress: resetApplication },
       ],
     );
-  };
-
-  const ensureUnlockedDatabase = async () => {
-    if (!vaultSession.isOpen()) {
-      throw new Error('Sejf jest zablokowany. Odblokuj go ponownie.');
-    }
-    await databaseCipherService.reapplyActiveKey(db);
   };
 
   return <Screen scroll contentStyle={{ gap: spacing.xl }}>

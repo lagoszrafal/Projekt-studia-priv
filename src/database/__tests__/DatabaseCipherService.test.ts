@@ -106,6 +106,30 @@ describe('DatabaseCipherService', () => {
     expect(service.isKeyed(db)).toBe(true);
   });
 
+  it('reapplies the active key before reading encrypted schema pages', async () => {
+    mockDatabaseFileSize = 4096;
+    const state = {
+      version: 2,
+      status: 'ready',
+      kdf,
+      vaultExists: true,
+    };
+    const { storage } = createStorage(JSON.stringify(state));
+    const { db, calls } = createDb();
+    const service = new DatabaseCipherService(storage);
+    const key = new Uint8Array(32).fill(0xab);
+
+    await service.initialize(db);
+    await service.openWithKey(db, { bytes: key });
+    const callCountBeforeReapply = calls.length;
+
+    await service.reapplyActiveKey(db);
+
+    expect(calls[callCountBeforeReapply]).toBe(`PRAGMA key = "x'${'ab'.repeat(32)}'";`);
+    expect(calls[callCountBeforeReapply + 1]).toBe('PRAGMA cipher_version');
+    expect(calls[callCountBeforeReapply + 2]).toBe('SELECT COUNT(*) AS count FROM sqlite_master');
+  });
+
   it('sets the stored key before checking and migrating an encrypted database', async () => {
     const state = {
       version: 1,

@@ -129,13 +129,6 @@ export class DatabaseCipherService {
     if (!activeKey) {
       throw new LegacyDatabaseUnsupportedError();
     }
-    try {
-      await db.getFirstAsync('SELECT 1 FROM sqlite_master LIMIT 1');
-      await this.verifyKey(db);
-      return;
-    } catch {
-      // Połączenie wymaga ponownego zaaplikowania klucza SQLCipher.
-    }
     await this.applyKey(db, activeKey);
     await this.verifyKey(db);
   }
