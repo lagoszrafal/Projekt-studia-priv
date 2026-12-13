@@ -44,7 +44,6 @@ export default function CreateMasterPasswordScreen() {
       <SecureInput label="Hasło główne" value={password} onChangeText={setPassword} textContentType="newPassword" error={tooShort ? 'Użyj co najmniej 12 znaków.' : undefined} />
       <View style={{ gap: spacing.xs }}>
         <PasswordStrengthMeter password={password} />
-        <Text style={[typography.caption, { color: colors.textSecondary }]}>Entropia hasła: {calculatePasswordEntropy(password).entropyBits.toFixed(2)} bitów</Text>
       </View>
       <SecureInput label="Powtórz hasło" value={confirmation} onChangeText={setConfirmation} textContentType="newPassword" error={mismatch ? 'Hasła nie są identyczne.' : undefined} />
     </View>

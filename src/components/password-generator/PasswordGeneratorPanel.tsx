@@ -81,7 +81,6 @@ export function PasswordGeneratorPanel({ password, onPasswordChange }: Props) {
     </View>
     {password ? <View style={{ gap: spacing.xs }}>
       <PasswordStrengthMeter password={password} />
-      <Text style={[typography.caption, { color: colors.textSecondary }]}>Entropia hasła: {calculatePasswordEntropy(password).entropyBits.toFixed(2)} bitów</Text>
     </View> : null}
     <View style={{ flexDirection: 'row', gap: spacing.sm }}>
       <VaultlyButton label="Kopiuj" variant="ghost" disabled={!password} onPress={copyPassword} style={{ flex: 1 }} />

@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '@/theme/theme';
+import { PASSWORD_SET, inPasswordList } from '@/security/PasswordList';
 
 const LOWERCASE_POOL = 26; // a-z
 const UPPERCASE_POOL = 26; // A-Z
@@ -14,11 +15,22 @@ export function calculatePasswordEntropy(password: string): {
   length: number;
   poolSize: number;
   entropyBits: number;
+  score: number;
+  message: string;
 } {
   const length = password.length;
+  let message = '';
+  let score = 0;
+  let entropyBits = 0;
 
   if (length === 0) {
-    return { length: 0, poolSize: 0, entropyBits: 0 };
+    return { length: 0, poolSize: 0, entropyBits: 0, score: 0, message: '' };
+  }
+
+  if (inPasswordList(password)) {
+    message = "Hasło jest na liście powszechnych haseł!";
+    entropyBits = Math.log2(PASSWORD_SET.size);
+    return { length, poolSize: 0, entropyBits, score, message };
   }
 
   let hasLower = false;
@@ -48,12 +60,16 @@ export function calculatePasswordEntropy(password: string): {
     poolSize = LOWERCASE_POOL + UPPERCASE_POOL + DIGITS_POOL + SPECIAL_POOL;
   }
 
-  const entropyBits = length * Math.log2(poolSize);
+  entropyBits = length * Math.log2(poolSize);
+  score = entropyToScore(entropyBits, length);
+  message = "Siła hasła: " + scoreToStrengthLabel(score);
 
   return {
     length,
     poolSize,
     entropyBits,
+    score,
+    message
   };
 }
 
@@ -78,8 +94,6 @@ function scoreToStrengthLabel(score: number): string {
 export function PasswordStrengthMeter({ password }: { password: string }) {
   const { colors, spacing, typography } = useTheme();
   const passwordScore = calculatePasswordEntropy(password);
-  const score = entropyToScore(passwordScore.entropyBits, passwordScore.length);
-  const label = 'Entropia hasła: ' + passwordScore.entropyBits.toFixed(2) + ' bitów';
-  return <View style={{ gap: spacing.sm }}><View style={styles.row}>{[1, 2, 3, 4, 5].map((item) => <View key={item} style={[styles.bar, { backgroundColor: item <= score ? colors.accent : colors.border }]} />)}</View><Text style={[typography.caption, { color: colors.textSecondary }]}>Siła hasła: {scoreToStrengthLabel(score)}</Text></View>;
+  return <View style={{ gap: spacing.sm }}><View style={styles.row}>{[1, 2, 3, 4, 5].map((item) => <View key={item} style={[styles.bar, { backgroundColor: item <= passwordScore.score ? colors.accent : colors.border }]} />)}</View><Text style={[typography.caption, { color: colors.textSecondary }]}>{passwordScore.message}</Text><Text style={[typography.caption, { color: colors.textSecondary }]}>Entropia hasła: {passwordScore.entropyBits.toFixed(2)} bitów</Text></View>;
 }
 const styles = StyleSheet.create({ row: { flexDirection: 'row', gap: 6 }, bar: { flex: 1, height: 4, borderRadius: 4 } });

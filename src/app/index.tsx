@@ -29,6 +29,7 @@ export default function Index() {
 
     void initializeVault();
   }, [db, fail, initialize, initialized]);
+
   if (!initialized) return null;
   if (status === 'FIRST_LAUNCH') return <Redirect href="/onboarding" />;
   if (status === 'UNLOCKED') return <Redirect href="/(tabs)/vault" />;
