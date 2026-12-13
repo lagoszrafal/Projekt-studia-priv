@@ -16,6 +16,7 @@ function isVaultEntry(value: unknown): value is VaultEntry {
     typeof entry.updatedAt === 'number' &&
     (entry.url === undefined || typeof entry.url === 'string') &&
     (entry.notes === undefined || typeof entry.notes === 'string') &&
+    (entry.androidPackageName === undefined || typeof entry.androidPackageName === 'string') &&
     (entry.categoryId === undefined || typeof entry.categoryId === 'string');
 }
 

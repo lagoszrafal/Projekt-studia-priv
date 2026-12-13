@@ -41,7 +41,7 @@
           "faceIDPermission": "Pozwól Vaultly użyć Face ID do odblokowania sejfu."
         }
       ],
-      "./plugins/with-screen-security",
+      //"./plugins/with-screen-security",
       [
         "expo-sqlite",
         {
@@ -51,6 +51,9 @@
       "expo-font",
       "expo-sharing"
     ],
+    "autolinking": {
+      "nativeModulesDir": "./modules"
+    },
     "experiments": {
       "typedRoutes": true
     },

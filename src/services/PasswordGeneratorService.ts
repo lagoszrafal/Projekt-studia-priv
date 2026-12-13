@@ -8,6 +8,14 @@ export type PasswordGeneratorOptions = {
   includeSymbols: boolean;
 };
 
+export const DEFAULT_PASSWORD_GENERATOR_OPTIONS: PasswordGeneratorOptions = {
+  length: 18,
+  includeLowercase: true,
+  includeUppercase: true,
+  includeNumbers: true,
+  includeSymbols: true,
+};
+
 export class PasswordGeneratorService {
   constructor(private readonly random: SecureRandom) {}
 

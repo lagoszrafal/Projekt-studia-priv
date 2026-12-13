@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type { VaultEntry } from '@/types/VaultEntry';
@@ -20,7 +20,7 @@ type CredentialRowProps = {
   leftAction: SwipeAction;
   rightAction: SwipeAction;
   onPress: () => void;
-  onSwipe: (direction: SwipeDirection) => void;
+  onSwipe: (entry: VaultEntry, direction: SwipeDirection) => void;
 };
 
 export function CredentialRow({
@@ -32,17 +32,14 @@ export function CredentialRow({
 }: CredentialRowProps) {
   const { colors, radii, spacing, typography } = useTheme();
   const [translateX] = useState(() => new Animated.Value(0));
-  const onSwipeRef = useRef(onSwipe);
-  onSwipeRef.current = onSwipe;
-
-  const animateBack = () => {
+  const animateBack = useCallback(() => {
     Animated.spring(translateX, {
       toValue: 0,
       useNativeDriver: true,
       speed: 24,
       bounciness: 4,
     }).start();
-  };
+  }, [translateX]);
 
   const panResponder = useMemo(
     () =>
@@ -59,12 +56,12 @@ export function CredentialRow({
         onPanResponderRelease: (_event, gesture) => {
           animateBack();
           if (Math.abs(gesture.dx) >= SWIPE_TRIGGER_THRESHOLD) {
-            onSwipeRef.current(gesture.dx < 0 ? 'left' : 'right');
+            onSwipe(entry, gesture.dx < 0 ? 'left' : 'right');
           }
         },
         onPanResponderTerminate: animateBack,
       }),
-    [translateX],
+    [animateBack, entry, onSwipe, translateX],
   );
 
   // Przesunięcie w prawo -> odsłania wizualną informację o akcji dla kierunku 'right'

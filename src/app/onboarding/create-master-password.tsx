@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Text, View } from 'react-native';
-import { Card, PasswordStrengthMeter, Screen, SecureInput, VaultlyButton, calculatePasswordEntropy } from '@/components/ui';
+import { Card, PasswordStrengthMeter, Screen, SecureInput, VaultlyButton } from '@/components/ui';
 import { useTheme } from '@/theme/theme';
 import { createAuthService } from '@/services/container';
 

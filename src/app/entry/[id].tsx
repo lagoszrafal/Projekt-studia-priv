@@ -96,6 +96,7 @@ export default function EntryDetailsScreen() {
       </View>
     </Card>
     <EntryField label="Adres strony (URL)" value={entry.url || 'Nie podano'} selectable={Boolean(entry.url)} />
+    <EntryField label="Pakiet aplikacji Android" value={entry.androidPackageName || 'Nie podano'} selectable={Boolean(entry.androidPackageName)} />
     <EntryField label="Notatki" value={entry.notes || 'Nie podano'} />
     <EntryField label="Wpis ulubiony" value={entry.favorite ? 'Tak' : 'Nie'} />
     <EntryField label="Data utworzenia" value={new Date(entry.createdAt).toLocaleString('pl-PL')} />

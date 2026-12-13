@@ -9,6 +9,7 @@ export type CredentialDraft = {
   username: string;
   password: string;
   url: string;
+  androidPackageName: string;
   notes: string;
   favorite: boolean;
 };
@@ -30,6 +31,17 @@ export function CredentialForm({ value, onChange, autoFocusName = false }: Props
     <VaultlyInput label="Nazwa użytkownika lub e-mail" value={value.username} onChangeText={(username) => change('username', username)} autoCapitalize="none" />
     <PasswordGeneratorPanel password={value.password} onPasswordChange={(password) => change('password', password)} />
     <VaultlyInput label="Adres strony (URL)" value={value.url} onChangeText={(url) => change('url', url)} autoCapitalize="none" keyboardType="url" />
+    <VaultlyInput
+      label="Pakiet aplikacji Android (opcjonalnie)"
+      value={value.androidPackageName}
+      onChangeText={(androidPackageName) => change('androidPackageName', androidPackageName)}
+      autoCapitalize="none"
+      autoCorrect={false}
+      placeholder="np. pl.tauron.mtauron"
+    />
+    <Text style={[typography.caption, { color: colors.textSecondary }]}>
+      Powiązanie pozwala Vaultly dopasować ten wpis tylko do wskazanej aplikacji.
+    </Text>
     <VaultlyInput label="Notatki" value={value.notes} onChangeText={(notes) => change('notes', notes)} multiline style={{ minHeight: 112, textAlignVertical: 'top', paddingTop: 16 }} />
     <Pressable
       accessibilityRole="checkbox"

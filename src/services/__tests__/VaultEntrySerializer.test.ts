@@ -17,6 +17,11 @@ describe('serializacja wpisu sejfu', () => {
     expect(deserializeVaultEntry(serializeVaultEntry(entry))).toEqual(entry);
   });
 
+  it('zachowuje powiązanie wpisu z aplikacją Android', () => {
+    const appEntry = { ...entry, androidPackageName: 'com.example.client' };
+    expect(deserializeVaultEntry(serializeVaultEntry(appEntry))).toEqual(appEntry);
+  });
+
   it('odrzuca nieznaną wersję i niepełny model', () => {
     expect(() => deserializeVaultEntry(new TextEncoder().encode('{"version":2}'))).toThrow();
     expect(() => deserializeVaultEntry(new TextEncoder().encode('{"version":1,"entry":{}}'))).toThrow();

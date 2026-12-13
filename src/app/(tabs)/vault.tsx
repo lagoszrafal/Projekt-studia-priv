@@ -92,7 +92,7 @@ export default function VaultScreen() {
           leftAction={swipeActions.left}
           rightAction={swipeActions.right}
           onPress={() => router.push({ pathname: '/entry/[id]', params: { id: entry.id } })}
-          onSwipe={(direction) => { void handleSwipe(entry, direction); }}
+          onSwipe={handleSwipe}
         />
       )) : (
         <View style={{ flex: 1, justifyContent: 'center' }}>

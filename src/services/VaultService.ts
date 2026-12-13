@@ -7,7 +7,7 @@ import { VaultCorruptedError } from '@/utils/errors';
 import { deserializeVaultEntry, serializeVaultEntry } from './VaultEntrySerializer';
 
 export type NewLoginEntry = Pick<VaultEntry, 'name' | 'username' | 'password' | 'favorite'> &
-  Partial<Pick<VaultEntry, 'url' | 'notes' | 'categoryId' | 'createdAt'>>;
+  Partial<Pick<VaultEntry, 'url' | 'notes' | 'androidPackageName' | 'categoryId' | 'createdAt'>>;
 
 const entryAad = (id: string) => new TextEncoder().encode(`vaultly:entry:${id}:login:v1`);
 

@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { ExpoSecureRandom } from '@/crypto/Random';
 import { ExpoClipboardService } from '@/services/ClipboardService';
-import { PasswordGeneratorService } from '@/services/PasswordGeneratorService';
+import { DEFAULT_PASSWORD_GENERATOR_OPTIONS, PasswordGeneratorService } from '@/services/PasswordGeneratorService';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTheme } from '@/theme/theme';
-import { Card, PasswordStrengthMeter, SecureInput, VaultlyButton, VaultlyInput, calculatePasswordEntropy, entropyToScore } from '@/components/ui';
+import { Card, PasswordStrengthMeter, SecureInput, VaultlyButton, VaultlyInput } from '@/components/ui';
 
 const passwordService = new PasswordGeneratorService(new ExpoSecureRandom());
 
@@ -17,11 +17,11 @@ type Props = {
 export function PasswordGeneratorPanel({ password, onPasswordChange }: Props) {
   const { colors, spacing, typography } = useTheme();
   const clipboardClearSeconds = useSettingsStore((state) => state.clipboardClearSeconds);
-  const [length, setLength] = useState('18');
-  const [includeLowercase, setIncludeLowercase] = useState(true);
-  const [includeUppercase, setIncludeUppercase] = useState(true);
-  const [includeNumbers, setIncludeNumbers] = useState(true);
-  const [includeSymbols, setIncludeSymbols] = useState(true);
+  const [length, setLength] = useState(String(DEFAULT_PASSWORD_GENERATOR_OPTIONS.length));
+  const [includeLowercase, setIncludeLowercase] = useState(DEFAULT_PASSWORD_GENERATOR_OPTIONS.includeLowercase);
+  const [includeUppercase, setIncludeUppercase] = useState(DEFAULT_PASSWORD_GENERATOR_OPTIONS.includeUppercase);
+  const [includeNumbers, setIncludeNumbers] = useState(DEFAULT_PASSWORD_GENERATOR_OPTIONS.includeNumbers);
+  const [includeSymbols, setIncludeSymbols] = useState(DEFAULT_PASSWORD_GENERATOR_OPTIONS.includeSymbols);
 
   const generatePassword = () => {
     try {

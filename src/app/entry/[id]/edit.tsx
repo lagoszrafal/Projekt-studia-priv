@@ -14,6 +14,7 @@ const toDraft = (entry: VaultEntry): CredentialDraft => ({
   username: entry.username,
   password: entry.password,
   url: entry.url ?? '',
+  androidPackageName: entry.androidPackageName ?? '',
   notes: entry.notes ?? '',
   favorite: entry.favorite,
 });
@@ -65,6 +66,7 @@ export default function EditEntryScreen() {
         username: draft.username.trim(),
         password: draft.password,
         url: draft.url.trim() || undefined,
+        androidPackageName: draft.androidPackageName.trim() || undefined,
         notes: draft.notes.trim() || undefined,
         favorite: draft.favorite,
       });

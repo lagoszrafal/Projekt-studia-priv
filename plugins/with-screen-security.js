@@ -2,7 +2,7 @@ const { createRunOncePlugin, withMainActivity } = require('expo/config-plugins')
 
 const withScreenSecurity = (config) => withMainActivity(config, (modConfig) => {
   const { language } = modConfig.modResults;
-  const secureFlag = 'window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)';
+  const secureFlag = '';//window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
   let contents = modConfig.modResults.contents;
 
   if (contents.includes(secureFlag)) return modConfig;

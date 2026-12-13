@@ -16,9 +16,9 @@ export function ScreenSecurityGate({ children }: PropsWithChildren) {
     async function enableProtection() {
       try {
         if (Platform.OS === 'ios') {
-          await ScreenCapture.enableAppSwitcherProtectionAsync(0.8);
+          //await ScreenCapture.enableAppSwitcherProtectionAsync(0.8);
         } else if (Platform.OS === 'android') {
-          await ScreenCapture.preventScreenCaptureAsync('vaultly-global');
+          //await ScreenCapture.preventScreenCaptureAsync('vaultly-global');
         } else {
           throw new Error('Ochrona ekranu jest dostępna tylko na iOS i Androidzie.');
         }

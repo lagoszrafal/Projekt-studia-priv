@@ -1286,11 +1286,21 @@ Nie należy implementować zarządzania sekretami SSH/API, dopóki podstawowy mo
 
 **---**
 
-**# 36. Przyszła integracja z przeglądarką / systemem**
+**# 36. Integracja z przeglądarką / systemem**
 
-Architektura powinna pozostać otwarta na:
+Android obsługuje obecnie:
 
-- Android Autofill Service
+- Android Autofill Service w zaufanych przeglądarkach; wpisy są dopasowywane do hosta strony HTTPS.
+
+- natywne aplikacje Android, jeśli wpis logowania ma przypisany identyfikator pakietu aplikacji, np. `pl.tauron.mtauron` dla Moje Tauron. Identyfikator można ustawić w formularzu dodawania lub edycji wpisu. Wpis jest wtedy oferowany wyłącznie w aplikacji o dokładnie takim pakiecie.
+
+- Android Credential Manager, z dopasowaniem wpisu do pakietu aplikacji albo zweryfikowanym powiązaniem Digital Asset Links.
+
+Gdy Android proponuje zapis nowych danych przez Autofill, Vaultly przekazuje login i hasło do formularza nowego wpisu w aplikacji. Dane trafiają do sejfu dopiero po sprawdzeniu lub edycji i naciśnięciu „Zapisz” w Vaultly; anulowanie formularza nie tworzy wpisu.
+
+Gdy sejf jest zablokowany, wybór „Generuj hasło w Vaultly” w formularzu rozpoznanym jako zawierający pole hasła otwiera formularz z zachowanym loginem i domeną lub pakietem aplikacji oraz hasłem wygenerowanym według domyślnych ustawień generatora. Po zapisaniu Vaultly zwraca zapisane dane do formularza Autofill; anulowanie wraca bez jego wypełnienia.
+
+Aplikacja docelowa musi udostępniać systemowi pola formularza przez Android Autofill. Pozostałe integracje pozostają przyszłymi możliwościami:
 
 - iOS Password AutoFill / credential provider extension
 
